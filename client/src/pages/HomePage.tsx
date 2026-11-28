@@ -12,8 +12,8 @@ export function HomePage({ navigate }: Props) {
   const [objectives, setObjectives] = useState<ObjectiveSummary[]>([]);
   const [tickets, setTickets] = useState<TicketListItem[]>([]);
   const [objectiveId, setObjectiveId] = useState('');
-  const [classLabel, setClassLabel] = useState('6-B');
-  const [studentCount, setStudentCount] = useState('30');
+  const [classLabel, setClassLabel] = useState('');
+  const [studentCount, setStudentCount] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [openingDemo, setOpeningDemo] = useState(false);
@@ -43,6 +43,10 @@ export function HomePage({ navigate }: Props) {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!classLabel.trim()) {
+      setError('Lütfen bir sınıf / şube adı girin (ör. 6-B).');
+      return;
+    }
     const parsedCount = Number(studentCount);
     if (!studentCount.trim() || !Number.isInteger(parsedCount) || parsedCount < 1 || parsedCount > 60) {
       setError('Öğrenci sayısı 1 ile 60 arasında olmalıdır.');

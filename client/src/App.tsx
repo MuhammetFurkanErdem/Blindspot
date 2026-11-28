@@ -234,9 +234,9 @@ export function App() {
   return (
     <div className="min-h-dvh bg-[#F6F7F9] text-slate-900 transition-colors duration-200 dark:bg-[#0B0F17] dark:text-slate-100">
       {/* Yapışkan, liquid-glass 3 kolonlu üst çubuk — <main> ile birebir aynı kapsayıcı */}
-      <header className="no-print sticky top-0 z-30 border-b border-slate-900/8 bg-white/75 backdrop-blur-xl backdrop-saturate-150 transition-colors dark:border-white/10 dark:bg-[#0B0F17]/75">
-        <div className="mx-auto grid w-full max-w-5xl grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 py-3 md:px-6">
-          {/* Sol: Logo + Marka */}
+      <header className="no-print sticky top-0 z-30 border-b border-slate-900/8 bg-white/90 backdrop-blur-xl backdrop-saturate-150 transition-colors md:bg-white/80 dark:border-white/10 dark:bg-[#0B0F17]/90 md:dark:bg-[#0B0F17]/80">
+        <div className="mx-auto grid w-full max-w-5xl grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-3 md:px-6 lg:grid-cols-[1fr_auto_1fr]">
+          {/* Sol: Logo + Marka (tüm sayfalarda eşit, logo boyuna orantılı, slogansız) */}
           <button
             type="button"
             onClick={() => navigate('#/')}
@@ -258,22 +258,9 @@ export function App() {
                 <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
               </svg>
             </span>
-            <div className="min-w-0 leading-tight">
-              <div
-                className={`truncate font-extrabold tracking-tight text-slate-950 dark:text-white ${
-                  showSteps ? 'text-lg lg:text-[21px]' : 'text-xl sm:text-[22px]'
-                }`}
-              >
-                Kör Nokta
-              </div>
-              <div
-                className={`truncate text-xs text-slate-600 dark:text-slate-300 ${
-                  showSteps ? 'hidden lg:block' : 'hidden sm:block'
-                }`}
-              >
-                Sınıfın gizli yanlışlarını bulur
-              </div>
-            </div>
+            <span className="whitespace-nowrap text-[24px] font-extrabold leading-none tracking-tight text-slate-950 dark:text-white">
+              Kör Nokta
+            </span>
           </button>
 
           {/* Orta: Masaüstü liquid glass 4 adımlı sekmeler (mobilde gizli) */}
