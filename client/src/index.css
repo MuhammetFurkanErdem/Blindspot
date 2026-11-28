@@ -10,19 +10,27 @@
   scrollbar-width: none;
 }
 
-/* A4 Yazdırma Şablonu — Koyu modda dahi her zaman beyaz zemin, siyah metin */
+/* A4 Yazdırma Şablonu — Koyu modda dahi sıfır koyu çerçeve, saf beyaz zemin, siyah metin */
 @page {
   size: A4 portrait;
-  margin: 10mm 12mm;
+  margin: 10mm;
 }
 
 @media print {
   html,
   html.dark,
-  body {
+  body,
+  #root,
+  #root > div,
+  main {
     background: #ffffff !important;
+    background-color: #ffffff !important;
     color: #000000 !important;
-    font-size: 10pt;
+    min-height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -34,11 +42,13 @@
   .print-sheet {
     box-shadow: none !important;
     border: none !important;
+    border-radius: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     max-width: none !important;
     width: 100% !important;
     background: #ffffff !important;
+    background-color: #ffffff !important;
     color: #000000 !important;
   }
 

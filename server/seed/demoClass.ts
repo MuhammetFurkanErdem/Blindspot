@@ -58,7 +58,9 @@ function answer(rng: () => number, item: Item, arch: Archetype): { option: Optio
   const p = PROFILES[arch];
   const correct = item.options.find((o) => o.isCorrect)!;
   const wrong = item.options.filter((o) => !o.isCorrect);
-  const misOpts = arch.startsWith('M') ? wrong.filter((o) => o.misconceptionId === arch) : [];
+  const misOpts = arch.startsWith('M')
+    ? wrong.filter((o) => o.misconceptionId === arch || o.misconceptionId?.endsWith(`-${arch}`))
+    : [];
 
   if (misOpts.length > 0 && rng() < p.pickMis) {
     const o = misOpts[Math.floor(rng() * misOpts.length)];

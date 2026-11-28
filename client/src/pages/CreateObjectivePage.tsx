@@ -1,0 +1,713 @@
+import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { api } from '../api.js';
+import type {
+  DraftMisconception,
+  DraftQuestionItem,
+  GenerateObjectiveResult,
+  ObjectiveDraft,
+} from '../../../server/objectiveGenerator.js';
+
+interface Props {
+  navigate: (hash: string) => void;
+}
+
+const DEMO_CHIPS = [
+  {
+    label: '8. Sınıf Fen — Basınç',
+    subject: 'Fen Bilimleri',
+    grade: 8,
+    code: 'F.8.3.1',
+    classLabel: '8-A',
+    objectiveText:
+      'Katı basıncını etkileyen değişkenleri (kuvvet, yüzey alanı) ve sıvı basıncını etkileyen değişkenleri (derinlik, yoğunluk) deneyerek analiz eder ve günlük yaşamdan örnekler verir.',
+  },
+  {
+    label: '7. Sınıf Matematik — Oran ve Orantı',
+    subject: 'Matematik',
+    grade: 7,
+    code: 'M.7.1.4',
+    classLabel: '7-B',
+    objectiveText:
+      'İki çokluğun oranını belirler, doğru ve ters orantıyı ayırt eder, parça-parça ve parça-bütün oranlarını kullanarak gerçek yaşam problemlerini çözer.',
+  },
+];
+
+const MIS_BADGE: Record<string, string> = {
+  M1: 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-500/30',
+  M2: 'bg-amber-100 text-amber-900 border-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-500/30',
+  M3: 'bg-sky-100 text-sky-900 border-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-500/30',
+  M4: 'bg-violet-100 text-violet-900 border-violet-200 dark:bg-violet-950/60 dark:text-violet-200 dark:border-violet-500/30',
+  M5: 'bg-teal-100 text-teal-900 border-teal-200 dark:bg-teal-950/60 dark:text-teal-200 dark:border-teal-500/30',
+};
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result ?? '');
+      const comma = res.indexOf(',');
+      resolve(comma >= 0 ? res.slice(comma + 1) : res);
+    };
+    reader.onerror = () => reject(new Error('Dosya okunamadı.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function CreateObjectivePage({ navigate }: Props) {
+  // Adım 1: Girdi formu
+  const [subject, setSubject] = useState('Fen Bilimleri');
+  const [grade, setGrade] = useState(8);
+  const [code, setCode] = useState('F.8.3.1');
+  const [objectiveText, setObjectiveText] = useState('');
+  const [pdfFile, setPdfFile] = useState<{ name: string; sizeBytes: number; base64: string } | null>(null);
+  const [questionCount, setQuestionCount] = useState(6);
+  const [retestCount, setRetestCount] = useState(3);
+  const [extracting, setExtracting] = useState(false);
+  const [generating, setGenerating] = useState(false);
+
+  // Adım 2: İnceleme & Onay
+  const [generated, setGenerated] = useState<GenerateObjectiveResult | null>(null);
+  const [draft, setDraft] = useState<ObjectiveDraft | null>(null);
+  const [fallbackPending, setFallbackPending] = useState<GenerateObjectiveResult | null>(null);
+  const [classLabel, setClassLabel] = useState('8-A');
+  const [studentCount, setStudentCount] = useState(30);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function applyChip(chip: (typeof DEMO_CHIPS)[number]) {
+    setSubject(chip.subject);
+    setGrade(chip.grade);
+    setCode(chip.code);
+    setObjectiveText(chip.objectiveText);
+    setClassLabel(chip.classLabel);
+    setError(null);
+  }
+
+  async function handleFileUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    const lower = file.name.toLowerCase();
+    if (file.size > 18 * 1024 * 1024) {
+      setError('Dosya boyutu çok büyük (en fazla 18 MB).');
+      e.target.value = '';
+      return;
+    }
+    setExtracting(true);
+    try {
+      if (lower.endsWith('.pdf')) {
+        // PDF metne çevrilmez; doğrudan ham PDF olarak eklenir ve Gemini multimodal olarak okur
+        const base64 = await fileToBase64(file);
+        setPdfFile({ name: file.name, sizeBytes: file.size, base64 });
+      } else if (lower.endsWith('.txt') || lower.endsWith('.md')) {
+        const text = await file.text();
+        setObjectiveText(text.trim());
+      } else {
+        setError('Yalnızca .pdf veya .txt dosyaları desteklenir.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Dosya okunamadı.');
+    } finally {
+      setExtracting(false);
+      e.target.value = '';
+    }
+  }
+
+  async function runGenerate() {
+    if (!objectiveText.trim() && !pdfFile) {
+      setError('Kazanım metni yazın veya bir PDF dosyası ekleyin.');
+      return;
+    }
+    setError(null);
+    setFallbackPending(null);
+    setGenerating(true);
+    try {
+      const res = await api.generateObjective({
+        subject: subject.trim(),
+        grade: Number(grade),
+        code: code.trim() || undefined,
+        objective_text: objectiveText.trim() || undefined,
+        pdf_base64: pdfFile?.base64,
+        pdf_filename: pdfFile?.name,
+        question_count: questionCount,
+        retest_count: retestCount,
+      });
+      if (res.source === 'fallback') {
+        // Sessizce alakasız fallback taslağını açma — kullanıcıya nedenini gösterip seçim sun
+        setFallbackPending(res);
+      } else {
+        setGenerated(res);
+        setDraft(structuredClone(res.draft));
+        setClassLabel(`${res.draft.grade}-A`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Taslak üretilemedi.');
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  function handleGenerate(e: FormEvent) {
+    e.preventDefault();
+    void runGenerate();
+  }
+
+  function acceptFallbackDraft() {
+    if (!fallbackPending) return;
+    setGenerated(fallbackPending);
+    setDraft(structuredClone(fallbackPending.draft));
+    setClassLabel(`${fallbackPending.draft.grade}-A`);
+    setFallbackPending(null);
+  }
+
+  function updateMisconception(idx: number, patch: Partial<DraftMisconception>) {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const misconceptions = prev.misconceptions.map((m, i) => (i === idx ? { ...m, ...patch } : m));
+      return { ...prev, misconceptions };
+    });
+  }
+
+  function updateQuestion(
+    listKey: 'diagnosticItems' | 'transferItems',
+    qIdx: number,
+    updater: (q: DraftQuestionItem) => DraftQuestionItem
+  ) {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const list = prev[listKey].map((q, i) => (i === qIdx ? updater(q) : q));
+      return { ...prev, [listKey]: list };
+    });
+  }
+
+  async function handleConfirm() {
+    if (!draft) return;
+    setError(null);
+    setConfirming(true);
+    try {
+      const res = await api.confirmObjective({
+        draft,
+        classLabel: classLabel.trim() || `${draft.grade}-A`,
+        studentCount: Number(studentCount),
+      });
+      if (res.ticket) navigate(`#/tickets/${res.ticket.id}/print`);
+      else navigate('#/');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Kazanım kaydedilemedi.');
+    } finally {
+      setConfirming(false);
+    }
+  }
+
+  const misCodes = draft?.misconceptions.map((m) => m.code) ?? [];
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 pb-24">
+      {/* Üst başlık */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <button
+            type="button"
+            onClick={() => (draft ? setDraft(null) : navigate('#/'))}
+            className="text-xs font-medium text-slate-500 transition hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+          >
+            ← {draft ? 'Kazanım Bilgilerine Dön' : 'Ana Sayfaya Dön'}
+          </button>
+          <h1 className="mt-1 text-xl font-bold tracking-tight text-slate-950 dark:text-white">
+            {draft ? 'Taslağı İncele ve Onayla' : 'Yeni Kazanım & Soru Seti Oluştur'}
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {draft
+              ? 'Kavram yanılgılarını, şıkları ve yanılgı etiketlerini inceleyip düzenleyin; onayladığınızda doğrudan A4 kâğıdı hazırlanır.'
+              : 'Kazanım metnini girin veya PDF/TXT yükleyin; kavram yanılgısı etiketli soru taslağı üretilsin.'}
+          </p>
+        </div>
+
+        {/* 2 adımlı gösterge */}
+        <div className="inline-flex items-center gap-1 rounded-full border border-black/5 bg-slate-100 p-1 text-xs dark:border-white/10 dark:bg-slate-800/80">
+          <span
+            className={`rounded-full px-3 py-1 font-medium ${
+              !draft ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-950 dark:text-white' : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            1. Kazanım Girişi
+          </span>
+          <span
+            className={`rounded-full px-3 py-1 font-medium ${
+              draft ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-950 dark:text-white' : 'text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            2. İncele ve Onayla
+          </span>
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200">
+          {error}
+        </div>
+      )}
+
+      {/* Kontrollü AI Hata / Fallback Seçim Kartı */}
+      {!draft && fallbackPending && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50/90 p-5 text-sm shadow-xs dark:border-amber-500/40 dark:bg-amber-950/40">
+          <div className="font-semibold text-amber-950 dark:text-amber-100">
+            Yapay zekâ taslağı oluşturulamadı
+          </div>
+          <p className="mt-1 text-xs text-amber-900 dark:text-amber-200">
+            {fallbackPending.fallbackReason ?? 'AI servisinden geçerli yanıt alınamadı.'}
+          </p>
+          {fallbackPending.error_detail && fallbackPending.error_detail !== fallbackPending.fallbackReason && (
+            <pre className="mt-2 overflow-x-auto rounded-lg border border-amber-300/60 bg-white/70 p-2.5 font-mono text-[11px] text-amber-950 dark:border-amber-500/20 dark:bg-slate-950/60 dark:text-amber-200">
+              {fallbackPending.error_detail}
+            </pre>
+          )}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={generating}
+              onClick={() => void runGenerate()}
+              className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
+            >
+              {generating ? 'Tekrar deneniyor...' : 'Tekrar Dene'}
+            </button>
+            <button
+              type="button"
+              onClick={acceptFallbackDraft}
+              className="rounded-xl border border-amber-700/25 bg-white px-4 py-2 text-xs font-semibold text-amber-950 transition hover:bg-amber-100/70 dark:border-amber-400/30 dark:bg-slate-900 dark:text-amber-100 dark:hover:bg-slate-800"
+            >
+              Hazır Örnek Taslakla Devam Et ({fallbackPending.draft.title})
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ADIM 1: KAZANIM GİRİŞİ */}
+      {!draft && (
+        <section className="rounded-2xl border border-black/5 bg-white p-6 shadow-xs dark:border-white/10 dark:bg-[#111827]">
+          {/* Hızlı demo örnek chip'leri */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-black/5 pb-4 dark:border-white/10">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Hızlı örnek doldur:</span>
+            {DEMO_CHIPS.map((chip) => (
+              <button
+                key={chip.label}
+                type="button"
+                onClick={() => applyChip(chip)}
+                className="rounded-full border border-black/10 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={handleGenerate} className="mt-5 space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div>
+                <label htmlFor="subject" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Ders
+                </label>
+                <input
+                  id="subject"
+                  type="text"
+                  required
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  placeholder="Örn. Fen Bilimleri"
+                  className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="grade" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Sınıf
+                </label>
+                <input
+                  id="grade"
+                  type="number"
+                  required
+                  min={1}
+                  max={12}
+                  value={grade}
+                  onChange={(e) => setGrade(Number(e.target.value))}
+                  className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="code" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  MEB Kazanım Kodu (Opsiyonel)
+                </label>
+                <input
+                  id="code"
+                  type="text"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="Örn. F.8.3.1"
+                  className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="objectiveText" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  {pdfFile ? 'Ek Not / Odak (Opsiyonel)' : 'Kazanım Metni'}
+                </label>
+                <label className="cursor-pointer rounded-lg border border-black/10 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
+                  {extracting ? 'Ekleniyor...' : 'PDF / TXT Dosyası Ekle'}
+                  <input
+                    type="file"
+                    accept=".pdf,.txt,.md"
+                    disabled={extracting}
+                    onChange={handleFileUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {/* Ekli ham PDF kartı */}
+              {pdfFile && (
+                <div className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-emerald-300/80 bg-emerald-50/70 px-3.5 py-2.5 text-xs dark:border-emerald-500/30 dark:bg-emerald-950/30">
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold text-emerald-950 dark:text-emerald-100">
+                      PDF Eklendi: {pdfFile.name}
+                    </div>
+                    <div className="text-[11px] text-emerald-800/80 dark:text-emerald-200/80">
+                      {(pdfFile.sizeBytes / 1024 / 1024).toFixed(2)} MB · Metne çevrilmeden doğrudan PDF olarak analiz edilecek
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPdfFile(null)}
+                    className="shrink-0 rounded-md border border-emerald-700/20 px-2 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-400/20 dark:text-emerald-200 dark:hover:bg-emerald-900/40"
+                  >
+                    Kaldır
+                  </button>
+                </div>
+              )}
+
+              <textarea
+                id="objectiveText"
+                required={!pdfFile}
+                rows={pdfFile ? 2 : 4}
+                value={objectiveText}
+                onChange={(e) => setObjectiveText(e.target.value)}
+                placeholder={
+                  pdfFile
+                    ? 'İsteğe bağlı not yazın (ör. yalnızca 2. sayfadaki kazanımları kullan)...'
+                    : 'Kazanım metnini buraya yazın veya yukarıdan doğrudan PDF dosyası ekleyin...'
+                }
+                className="mt-2 w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm leading-relaxed text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/15 dark:bg-slate-900 dark:text-white"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 sm:max-w-xs">
+              <div>
+                <label htmlFor="qCount" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Ana Soru Sayısı
+                </label>
+                <input
+                  id="qCount"
+                  type="number"
+                  min={1}
+                  max={6}
+                  value={questionCount}
+                  onChange={(e) => setQuestionCount(Number(e.target.value))}
+                  className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label htmlFor="rCount" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Transfer Tekrar Sayısı
+                </label>
+                <input
+                  id="rCount"
+                  type="number"
+                  min={1}
+                  max={3}
+                  value={retestCount}
+                  onChange={(e) => setRetestCount(Number(e.target.value))}
+                  className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div className="pt-2">
+              <button
+                type="submit"
+                disabled={generating || (!objectiveText.trim() && !pdfFile)}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50 sm:w-auto dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
+              >
+                {generating && (
+                  <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                )}
+                {generating ? 'Kavram yanılgıları ve sorular üretiliyor...' : 'Soru ve Yanılgı Taslağı Oluştur →'}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {/* ADIM 2: TASLAĞI İNCELE VE ONAYLA */}
+      {draft && generated && (
+        <div className="space-y-6">
+          {/* Kaynak ve başlık özeti */}
+          <section className="rounded-2xl border border-black/5 bg-white/80 p-5 shadow-xs backdrop-blur-md dark:border-white/10 dark:bg-slate-900/75">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full border border-black/10 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200">
+                  {generated.source === 'ai'
+                    ? `AI Taslağı (${generated.provider ?? 'LLM'})`
+                    : 'Doğrulanmış Hazır Taslak (Fallback)'}
+                </span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  {draft.grade}. Sınıf {draft.subject} · {draft.code}
+                </span>
+              </div>
+              {generated.fallbackReason && (
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">{generated.fallbackReason}</span>
+              )}
+            </div>
+
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">Kazanım Başlığı</label>
+                <input
+                  type="text"
+                  value={draft.title}
+                  onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-black/10 bg-white px-3 py-1.5 text-sm font-semibold text-slate-900 dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">Kazanım Açıklaması</label>
+                <input
+                  type="text"
+                  value={draft.description}
+                  onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-black/10 bg-white px-3 py-1.5 text-sm text-slate-700 dark:border-white/15 dark:bg-slate-900 dark:text-slate-200"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Bölüm 1: Kavram Yanılgıları & 5 dk Müdahale Kartları */}
+          <section className="space-y-3">
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              1. Tespit Edilen Kavram Yanılgıları & 5 dk Müdahale Kartları ({draft.misconceptions.length})
+            </h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {draft.misconceptions.map((m, idx) => (
+                <div
+                  key={m.code}
+                  className="rounded-2xl border border-black/5 bg-white p-4 shadow-xs dark:border-white/10 dark:bg-[#111827]"
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-md border px-2 py-0.5 font-mono text-xs font-bold ${MIS_BADGE[m.code] ?? MIS_BADGE.M1}`}
+                    >
+                      {m.code}
+                    </span>
+                    <input
+                      type="text"
+                      value={m.label}
+                      onChange={(e) => updateMisconception(idx, { label: e.target.value })}
+                      className="flex-1 rounded-lg border border-black/10 bg-transparent px-2 py-1 text-sm font-semibold text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/10 dark:text-white"
+                    />
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={m.description}
+                    onChange={(e) => updateMisconception(idx, { description: e.target.value })}
+                    className="mt-2 w-full rounded-lg border border-black/10 bg-slate-50/70 px-2.5 py-1.5 text-xs text-slate-700 focus:border-slate-900 focus:outline-none dark:border-white/10 dark:bg-slate-900/70 dark:text-slate-300"
+                  />
+                  <div className="mt-3 rounded-xl border border-black/5 bg-slate-50 p-3 text-xs dark:border-white/10 dark:bg-slate-900/60">
+                    <div className="flex items-center justify-between gap-2">
+                      <input
+                        type="text"
+                        value={m.interventionTitle}
+                        onChange={(e) => updateMisconception(idx, { interventionTitle: e.target.value })}
+                        className="flex-1 rounded border border-transparent bg-transparent font-semibold text-slate-900 focus:border-black/15 focus:bg-white focus:px-1.5 focus:outline-none dark:text-white dark:focus:bg-slate-800"
+                      />
+                      <span className="shrink-0 font-mono text-[11px] text-slate-500">{m.interventionMinutes} dk</span>
+                    </div>
+                    <ol className="mt-2 list-decimal space-y-1 pl-4 text-[11px] text-slate-600 dark:text-slate-400">
+                      {m.interventionSteps.map((st, sIdx) => (
+                        <li key={sIdx}>{st}</li>
+                      ))}
+                    </ol>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Bölüm 2: Ana Tanılama Soruları ve Transfer Soruları */}
+          {([
+            ['diagnosticItems', `2. Ana Tanılama Soruları (${draft.diagnosticItems.length})`],
+            ['transferItems', `3. Transfer / Tekrar Soruları (${draft.transferItems.length})`],
+          ] as const).map(([listKey, heading]) => (
+            <section key={listKey} className="space-y-3">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">{heading}</h2>
+              <div className="space-y-3">
+                {draft[listKey].map((q, qIdx) => (
+                  <div
+                    key={`${listKey}-${qIdx}`}
+                    className="rounded-2xl border border-black/5 bg-white p-4 shadow-xs dark:border-white/10 dark:bg-[#111827]"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                        {listKey === 'diagnosticItems' ? `Soru ${qIdx + 1}` : `Transfer ${qIdx + 1}`} · {q.topicTag}
+                      </span>
+                      {listKey === 'transferItems' && (
+                        <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+                          <span>Hedef Yanılgı:</span>
+                          <select
+                            value={q.targetMisconceptionCode ?? misCodes[0] ?? 'M1'}
+                            onChange={(e) =>
+                              updateQuestion(listKey, qIdx, (cur) => ({
+                                ...cur,
+                                targetMisconceptionCode: e.target.value,
+                              }))
+                            }
+                            className="rounded-md border border-black/10 bg-white px-2 py-0.5 font-mono text-xs font-semibold text-slate-900 dark:border-white/15 dark:bg-slate-800 dark:text-white"
+                          >
+                            {misCodes.map((mc) => (
+                              <option key={mc} value={mc}>
+                                {mc}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
+
+                    <textarea
+                      rows={2}
+                      value={q.stem}
+                      onChange={(e) => updateQuestion(listKey, qIdx, (cur) => ({ ...cur, stem: e.target.value }))}
+                      className="mt-2 w-full rounded-lg border border-black/10 bg-slate-50/70 px-3 py-2 text-sm font-medium text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/10 dark:bg-slate-900/70 dark:text-white"
+                    />
+
+                    <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {q.options.map((opt, oIdx) => (
+                        <div
+                          key={opt.label}
+                          className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 ${
+                            opt.isCorrect
+                              ? 'border-emerald-300 bg-emerald-50/60 dark:border-emerald-500/40 dark:bg-emerald-950/30'
+                              : 'border-black/8 bg-white dark:border-white/10 dark:bg-slate-900/50'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name={`${listKey}-${qIdx}-correct`}
+                            checked={opt.isCorrect}
+                            title="Doğru cevap olarak işaretle"
+                            onChange={() =>
+                              updateQuestion(listKey, qIdx, (cur) => ({
+                                ...cur,
+                                options: cur.options.map((o, i) =>
+                                  i === oIdx
+                                    ? { ...o, isCorrect: true, misconceptionCode: null }
+                                    : {
+                                        ...o,
+                                        isCorrect: false,
+                                        misconceptionCode: o.misconceptionCode ?? misCodes[0] ?? 'M1',
+                                      }
+                                ),
+                              }))
+                            }
+                            className="shrink-0 accent-emerald-600"
+                          />
+                          <span className="shrink-0 font-mono text-xs font-bold text-slate-700 dark:text-slate-300">
+                            {opt.label})
+                          </span>
+                          <input
+                            type="text"
+                            value={opt.text}
+                            onChange={(e) =>
+                              updateQuestion(listKey, qIdx, (cur) => ({
+                                ...cur,
+                                options: cur.options.map((o, i) => (i === oIdx ? { ...o, text: e.target.value } : o)),
+                              }))
+                            }
+                            className="min-w-0 flex-1 bg-transparent text-xs text-slate-800 focus:outline-none dark:text-slate-200"
+                          />
+                          {opt.isCorrect ? (
+                            <span className="shrink-0 rounded-md bg-emerald-700 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                              Doğru
+                            </span>
+                          ) : (
+                            <select
+                              aria-label={`${opt.label} şıkkı yanılgı kodu`}
+                              value={opt.misconceptionCode ?? misCodes[0] ?? 'M1'}
+                              onChange={(e) =>
+                                updateQuestion(listKey, qIdx, (cur) => ({
+                                  ...cur,
+                                  options: cur.options.map((o, i) =>
+                                    i === oIdx ? { ...o, misconceptionCode: e.target.value } : o
+                                  ),
+                                }))
+                              }
+                              className={`shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold ${
+                                MIS_BADGE[opt.misconceptionCode ?? 'M1'] ?? MIS_BADGE.M1
+                              }`}
+                            >
+                              {misCodes.map((mc) => (
+                                <option key={mc} value={mc} className="bg-white text-slate-900">
+                                  {mc}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+
+          {/* Sabit alt onay çubuğu (buğulu cam) */}
+          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-black/10 bg-white/85 backdrop-blur-xl dark:border-white/10 dark:bg-[#0B0F17]/85">
+            <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                Bu taslak öğretmen onayı olmadan kaydedilmez.
+              </span>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  aria-label="Sınıf / Şube"
+                  value={classLabel}
+                  onChange={(e) => setClassLabel(e.target.value)}
+                  placeholder="Şube (8-A)"
+                  className="w-24 rounded-lg border border-black/10 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:border-white/15 dark:bg-slate-800 dark:text-white"
+                />
+                <input
+                  type="number"
+                  aria-label="Öğrenci Sayısı"
+                  min={1}
+                  max={60}
+                  value={studentCount}
+                  onChange={(e) => setStudentCount(Number(e.target.value))}
+                  className="w-20 rounded-lg border border-black/10 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:border-white/15 dark:bg-slate-800 dark:text-white"
+                />
+                <button
+                  type="button"
+                  disabled={confirming}
+                  onClick={handleConfirm}
+                  className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
+                >
+                  {confirming ? 'Kaydediliyor...' : 'Onayla ve Quiz Oluştur →'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

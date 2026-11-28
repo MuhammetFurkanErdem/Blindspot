@@ -212,7 +212,7 @@ export function parseDraft(kind: SuggestKind, text: string): Draft | null {
 export const suggest: SuggestFn = async (input, opts = {}) => {
   const apiKey = opts.apiKey ?? process.env.GEMINI_API_KEY;
   if (!apiKey) return fallbackSuggestion(input, 'API anahtarı tanımlı değil (GEMINI_API_KEY).');
-  const model = opts.model ?? process.env.GEMINI_MODEL ?? 'gemini-2.5-flash';
+  const model = opts.model ?? process.env.GEMINI_MODEL ?? 'gemini-flash-latest';
   const fetchImpl = opts.fetchImpl ?? fetch;
   try {
     const res = await fetchImpl(

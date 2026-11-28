@@ -21,7 +21,7 @@ export function PrintTicketPage({ ticketId, navigate }: Props) {
         if (!cancelled) setData(d);
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Bilet yüklenemedi.');
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Quiz yüklenemedi.');
       });
     return () => {
       cancelled = true;
@@ -45,7 +45,7 @@ export function PrintTicketPage({ ticketId, navigate }: Props) {
       <div className="no-print mx-auto flex max-w-[210mm] flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/5 bg-white/80 px-4 py-3 shadow-xs backdrop-blur-md dark:border-white/10 dark:bg-slate-900/75">
         <div className="min-w-0">
           <div className="text-sm font-semibold text-slate-900 dark:text-white">
-            {data.ticket.classLabel} — Tanılama Çıkış Bileti ({data.items.length} Soru)
+            {data.ticket.classLabel} — Tanılama Quizi ({data.items.length} Soru)
           </div>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Doğrudan yazdırabilir veya &ldquo;PDF olarak kaydet&rdquo; seçebilirsiniz. Kâğıt her zaman beyaz zeminde basılır.
@@ -81,7 +81,7 @@ export function PrintTicketPage({ ticketId, navigate }: Props) {
 
       {/* A4 kâğıt önizlemesi — koyu modda da her zaman gerçek beyaz kâğıt */}
       <PrintableSheet
-        title="Kısa Tanılama Bileti"
+        title="Kısa Tanılama Quizi"
         ticket={data.ticket}
         objective={data.objective}
         items={data.items}

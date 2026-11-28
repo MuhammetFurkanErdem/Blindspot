@@ -5,11 +5,18 @@ import { analyze, selectRetest } from '../shared/analysis.js';
 import { validateResponseBatch, validateTicketInput } from './validation.js';
 import { buildDemoResponses } from './seed/demoClass.js';
 import { suggest as defaultSuggest, type SuggestFn } from './ai.js';
+import {
+  extractTextFromUpload,
+  generateObjectiveDraft as defaultGenerateObjective,
+  validateObjectiveDraft,
+  type GenerateObjectiveFn,
+} from './objectiveGenerator.js';
 
 export interface AppDeps {
   db: DB;
   now?: () => Date;
   suggest?: SuggestFn;
+  generateObjective?: GenerateObjectiveFn;
 }
 
 class HttpError extends Error {
@@ -21,9 +28,14 @@ class HttpError extends Error {
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const RETEST_DELAY_DAYS = 2;
 
-export function createApp({ db, now = () => new Date(), suggest = defaultSuggest }: AppDeps) {
+export function createApp({
+  db,
+  now = () => new Date(),
+  suggest = defaultSuggest,
+  generateObjective = defaultGenerateObjective,
+}: AppDeps) {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '25mb' }));
   const api = express.Router();
 
   const parseId = (raw: string) => {
@@ -79,6 +91,13 @@ export function createApp({ db, now = () => new Date(), suggest = defaultSuggest
     res.json({ ...ctx, responses: repo.getResponses(db, ctx.ticket.id) });
   });
 
+  api.delete('/tickets/:id', (req, res) => {
+    const id = parseId(req.params.id);
+    const deleted = repo.deleteTicket(db, id);
+    if (!deleted) throw new HttpError(404, 'Bilet bulunamadı.');
+    res.json({ ok: true, deletedId: id });
+  });
+
   api.post('/tickets/:id/responses', (req, res) => {
     const { ticket, items } = ticketContext(req.params.id);
     const v = validateResponseBatch(req.body, { studentCount: ticket.studentCount, itemIds: items.map((i) => i.id) });
@@ -113,6 +132,83 @@ export function createApp({ db, now = () => new Date(), suggest = defaultSuggest
   });
 
   // ——— Opsiyonel AI taslak ———
+  api.post('/ai/extract-text', (req, res) => {
+    const { filename, contentBase64 } = req.body ?? {};
+    if (typeof filename !== 'string' || !filename.trim() || typeof contentBase64 !== 'string' || !contentBase64) {
+      throw new HttpError(400, 'filename ve contentBase64 alanları zorunludur.');
+    }
+    try {
+      const text = extractTextFromUpload(filename, contentBase64);
+      res.json({ text, chars: text.length });
+    } catch (e) {
+      throw new HttpError(400, e instanceof Error ? e.message : 'Dosya metni çıkarılamadı.');
+    }
+  });
+
+  api.post('/ai/generate-objective', async (req, res, next) => {
+    try {
+      const b = req.body ?? {};
+      const subject = typeof b.subject === 'string' ? b.subject.trim() : '';
+      const grade = Number(b.grade);
+      const code = typeof b.code === 'string' ? b.code.trim() : undefined;
+      const objectiveText = typeof (b.objective_text ?? b.objectiveText) === 'string'
+        ? String(b.objective_text ?? b.objectiveText).trim()
+        : '';
+      const pdfBase64 = typeof (b.pdf_base64 ?? b.pdfBase64) === 'string'
+        ? String(b.pdf_base64 ?? b.pdfBase64).trim()
+        : undefined;
+      const pdfFilename = typeof (b.pdf_filename ?? b.pdfFilename) === 'string'
+        ? String(b.pdf_filename ?? b.pdfFilename).trim()
+        : undefined;
+      const questionCount = b.question_count ?? b.questionCount;
+      const retestCount = b.retest_count ?? b.retestCount;
+
+      const errors: { field: string; message: string }[] = [];
+      if (!subject) errors.push({ field: 'subject', message: 'Ders adı boş olamaz.' });
+      if (!Number.isInteger(grade) || grade < 1 || grade > 12) {
+        errors.push({ field: 'grade', message: 'Sınıf düzeyi 1–12 arası tam sayı olmalı.' });
+      }
+      if (!objectiveText && !pdfBase64) {
+        errors.push({ field: 'objective_text', message: 'Kazanım metni yazın veya bir PDF dosyası ekleyin.' });
+      }
+      if (errors.length) throw new HttpError(400, 'Kazanım üretim bilgileri geçersiz.', errors);
+
+      const result = await generateObjective({
+        subject,
+        grade,
+        code,
+        objectiveText,
+        pdfBase64,
+        pdfFilename,
+        questionCount: questionCount !== undefined ? Number(questionCount) : 6,
+        retestCount: retestCount !== undefined ? Number(retestCount) : 3,
+      });
+      res.json(result);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  api.post('/objectives/confirm', (req, res) => {
+    const b = req.body ?? {};
+    const draftPayload = b.draft ?? b;
+    const v = validateObjectiveDraft(draftPayload);
+    if (!v.ok) throw new HttpError(400, 'Onaylanacak taslak geçersiz.', v.errors);
+
+    const saved = repo.saveConfirmedObjective(db, v.value);
+
+    let ticket = null;
+    if (typeof b.classLabel === 'string' && b.classLabel.trim()) {
+      const sc = b.studentCount === undefined ? 30 : Number(b.studentCount);
+      if (!Number.isInteger(sc) || sc < 1 || sc > 60) {
+        throw new HttpError(400, 'Öğrenci sayısı 1–60 arası olmalı.');
+      }
+      ticket = repo.createTicket(db, saved.objectiveId, b.classLabel.trim(), sc, now());
+    }
+
+    res.status(201).json({ ...saved, ticket });
+  });
+
   api.post('/ai/suggest', async (req, res, next) => {
     try {
       const { ticketId, misconceptionId, kind } = req.body ?? {};
@@ -145,6 +241,11 @@ export function createApp({ db, now = () => new Date(), suggest = defaultSuggest
     }
     if (err instanceof SyntaxError && 'body' in (err as object)) {
       res.status(400).json({ error: 'Geçersiz JSON gövdesi.' });
+      return;
+    }
+    const maybeErr = err as { type?: string; status?: number };
+    if (maybeErr?.type === 'entity.too.large' || maybeErr?.status === 413) {
+      res.status(413).json({ error: 'Yüklenen dosya boyutu çok büyük (en fazla 18 MB).' });
       return;
     }
     console.error(err);

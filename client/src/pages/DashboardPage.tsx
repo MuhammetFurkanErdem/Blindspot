@@ -344,7 +344,7 @@ export function DashboardPage({ ticketId, navigate }: Props) {
       ) : (
         <section className="rounded-2xl border border-emerald-300 bg-emerald-50/60 p-6 dark:border-emerald-500/40 dark:bg-emerald-950/30">
           <h2 className="text-lg font-bold text-emerald-950 dark:text-emerald-100">
-            Bu biletle tespit edilen kavram yanılgısı yok.
+            Bu quizde tespit edilen kavram yanılgısı yok.
           </h2>
           <p className="mt-1 text-sm text-emerald-800 dark:text-emerald-200/80">
             Sınıf hedef kazanımı kavramış görünüyor. 2 gün sonrası için genel pekiştirme amaçlı 3 soruluk transfer tekrar

@@ -1,6 +1,7 @@
 // Veri erişim katmanı — yalnızca SQL; iş kuralı içermez.
 import type { DB } from './db.js';
 import { tx } from './db.js';
+import type { ObjectiveDraft } from './objectiveGenerator.js';
 import type {
   Confidence,
   Item,
@@ -134,6 +135,15 @@ export function getTicket(db: DB, id: number): Ticket | null {
   return r ? toTicket(r) : null;
 }
 
+export function deleteTicket(db: DB, id: number): boolean {
+  return tx(db, () => {
+    db.prepare('DELETE FROM responses WHERE ticket_id = ?').run(id);
+    db.prepare('DELETE FROM retests WHERE ticket_id = ?').run(id);
+    const res = db.prepare('DELETE FROM tickets WHERE id = ?').run(id);
+    return Number(res.changes) > 0;
+  });
+}
+
 export function listTickets(db: DB) {
   const rows = db
     .prepare(
@@ -219,4 +229,92 @@ export function getRetest(db: DB, ticketId: number) {
     createdAt: r.created_at as string,
     scheduledFor: r.scheduled_for as string,
   };
+}
+
+/** Öğretmen tarafından onaylanan kazanım taslağını tek transaction içinde kaydeder. */
+export function saveConfirmedObjective(db: DB, draft: ObjectiveDraft) {
+  return tx(db, () => {
+    const countRow = db.prepare('SELECT COUNT(*) AS n FROM objectives').get() as { n: number };
+    let seq = Number(countRow.n) + 1;
+    let prefix = `K${seq}`;
+    while (db.prepare('SELECT 1 FROM objectives WHERE id = ?').get(`${prefix}-OBJ`)) {
+      seq++;
+      prefix = `K${seq}`;
+    }
+
+    const objectiveId = `${prefix}-OBJ`;
+    const objective: Objective = {
+      id: objectiveId,
+      code: draft.code,
+      grade: draft.grade,
+      subject: draft.subject,
+      title: draft.title,
+      description: draft.description,
+    };
+    insertObjective(db, objective);
+
+    const codeToId = new Map<string, string>();
+    const misconceptionIds: string[] = [];
+    for (const m of draft.misconceptions) {
+      const mId = `${prefix}-${m.code}`;
+      codeToId.set(m.code, mId);
+      misconceptionIds.push(mId);
+      insertMisconception(db, {
+        id: mId,
+        objectiveId,
+        title: m.label,
+        description: m.description,
+        interventionTitle: m.interventionTitle,
+        interventionMinutes: m.interventionMinutes,
+        interventionSteps: m.interventionSteps,
+      });
+    }
+
+    draft.diagnosticItems.forEach((q, idx) => {
+      insertItem(db, {
+        id: `${prefix}-D${idx + 1}`,
+        objectiveId,
+        kind: 'diagnostic',
+        position: idx + 1,
+        context: q.topicTag,
+        stem: q.stem,
+        figureSvg: null,
+        targetMisconceptionId: null,
+        options: q.options.map((o) => ({
+          label: o.label,
+          text: o.text,
+          isCorrect: o.isCorrect,
+          misconceptionId: o.isCorrect ? null : (codeToId.get(o.misconceptionCode!) ?? null),
+        })),
+      });
+    });
+
+    draft.transferItems.forEach((q, idx) => {
+      const targetId = q.targetMisconceptionCode ? (codeToId.get(q.targetMisconceptionCode) ?? null) : null;
+      insertItem(db, {
+        id: `${prefix}-T${idx + 1}`,
+        objectiveId,
+        kind: 'transfer',
+        position: idx + 1,
+        context: q.topicTag,
+        stem: q.stem,
+        figureSvg: null,
+        targetMisconceptionId: targetId,
+        options: q.options.map((o) => ({
+          label: o.label,
+          text: o.text,
+          isCorrect: o.isCorrect,
+          misconceptionId: o.isCorrect ? null : (codeToId.get(o.misconceptionCode!) ?? null),
+        })),
+      });
+    });
+
+    return {
+      objectiveId,
+      objective,
+      misconceptionIds,
+      diagnosticCount: draft.diagnosticItems.length,
+      transferCount: draft.transferItems.length,
+    };
+  });
 }

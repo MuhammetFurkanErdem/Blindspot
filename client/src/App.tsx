@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { HomePage } from './pages/HomePage.js';
+import { CreateObjectivePage } from './pages/CreateObjectivePage.js';
 import { PrintTicketPage } from './pages/PrintTicketPage.js';
 import { EntryPage } from './pages/EntryPage.js';
 import { DashboardPage } from './pages/DashboardPage.js';
@@ -7,11 +8,13 @@ import { RetestPrintPage } from './pages/RetestPrintPage.js';
 
 type Route =
   | { page: 'home' }
+  | { page: 'new-objective' }
   | { page: 'print' | 'enter' | 'dashboard' | 'retest'; ticketId: number };
 
 type Theme = 'light' | 'dark';
 
 function parseHash(hash: string): Route {
+  if (hash === '#/objectives/new') return { page: 'new-objective' };
   const m = /^#\/tickets\/(\d+)\/(print|enter|dashboard|retest)$/.exec(hash);
   if (m) return { page: m[2] as 'print' | 'enter' | 'dashboard' | 'retest', ticketId: Number(m[1]) };
   return { page: 'home' };
@@ -93,9 +96,9 @@ export function App() {
           </button>
 
           {/* Masaüstü / Tablet 4 adımlı pill navigasyon */}
-          {route.page !== 'home' && (
+          {route.page !== 'home' && route.page !== 'new-objective' && (
             <nav
-              aria-label="Bilet adımları"
+              aria-label="Quiz adımları"
               className="hidden items-center gap-1 rounded-full border border-black/5 bg-slate-100/80 p-1 md:flex dark:border-white/10 dark:bg-slate-800/70"
             >
               {STEPS.map((s) => {
@@ -140,9 +143,9 @@ export function App() {
         </div>
 
         {/* Mobil (< md) yatay kaydırılabilir kompakt adım çubuğu */}
-        {route.page !== 'home' && (
+        {route.page !== 'home' && route.page !== 'new-objective' && (
           <nav
-            aria-label="Bilet adımları (mobil)"
+            aria-label="Quiz adımları (mobil)"
             className="no-scrollbar flex items-center gap-1 overflow-x-auto border-t border-black/5 px-4 py-1.5 md:hidden dark:border-white/10"
           >
             {STEPS.map((s) => {
@@ -168,6 +171,7 @@ export function App() {
 
       <main className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-7">
         {route.page === 'home' && <HomePage navigate={navigate} />}
+        {route.page === 'new-objective' && <CreateObjectivePage navigate={navigate} />}
         {route.page === 'print' && <PrintTicketPage ticketId={route.ticketId} navigate={navigate} />}
         {route.page === 'enter' && <EntryPage ticketId={route.ticketId} navigate={navigate} />}
         {route.page === 'dashboard' && <DashboardPage ticketId={route.ticketId} navigate={navigate} />}

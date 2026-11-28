@@ -5,6 +5,12 @@ import { openDb } from './db.js';
 import { createApp } from './app.js';
 import { seed, DEFAULT_DB_PATH } from './seed/index.js';
 
+// Kök dizindeki .env dosyasını varsa otomatik yükle (Node 22+ yerleşik)
+const envPath = fileURLToPath(new URL('../.env', import.meta.url));
+if (existsSync(envPath) && typeof process.loadEnvFile === 'function') {
+  process.loadEnvFile(envPath);
+}
+
 const PORT = Number(process.env.PORT ?? 3001);
 const db = openDb(process.env.DB_PATH ?? DEFAULT_DB_PATH);
 if (seed(db).seeded) console.log('✔ İlk çalıştırma: içerik ve demo sınıfı yüklendi.');

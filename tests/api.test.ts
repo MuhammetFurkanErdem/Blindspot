@@ -86,6 +86,27 @@ describe('API: biletler', () => {
     expect((await request(ctx.app).get('/api/tickets/abc')).status).toBe(400);
     expect((await request(ctx.app).get('/api/yok')).status).toBe(404);
   });
+
+  it('DELETE /api/tickets/:id quizi ve bağlı responses/retests kayıtlarını temizler', async () => {
+    const t = await newTicket(ctx.app);
+    await request(ctx.app)
+      .post(`/api/tickets/${t.id}/responses`)
+      .send({ responses: [{ studentNo: 1, itemId: 'D1', option: 'A', confidence: 3 }] });
+    await request(ctx.app).get(`/api/tickets/${t.id}/retest`);
+
+    const del = await request(ctx.app).delete(`/api/tickets/${t.id}`);
+    expect(del.status).toBe(200);
+    expect(del.body).toEqual({ ok: true, deletedId: t.id });
+    expect((await request(ctx.app).get(`/api/tickets/${t.id}`)).status).toBe(404);
+
+    const respCount = ctx.db.prepare('SELECT COUNT(*) AS n FROM responses WHERE ticket_id = ?').get(t.id) as { n: number };
+    const retestCount = ctx.db.prepare('SELECT COUNT(*) AS n FROM retests WHERE ticket_id = ?').get(t.id) as { n: number };
+    expect(Number(respCount.n)).toBe(0);
+    expect(Number(retestCount.n)).toBe(0);
+
+    // Olmayan id için 404
+    expect((await request(ctx.app).delete('/api/tickets/999')).status).toBe(404);
+  });
 });
 
 describe('API: yanıtlar', () => {
@@ -225,5 +246,83 @@ describe('API: AI taslak uç noktası', () => {
     const t = await newTicket(ctx.app);
     const res = await request(ctx.app).post('/api/ai/suggest').send({ ticketId: t.id, misconceptionId: 'M1', kind: 'question' });
     expect(res.body).toMatchObject({ source: 'ai', draft: { title: 'AI M1' } });
+  });
+});
+
+describe('API: Öğretmen Onaylı Kazanım Üretimi & Uçtan Uca Akış', () => {
+  it('generate-objective DB ye yazmaz; confirm sonrası bilet → yanıt → analytics → retest uçtan uca çalışır', async () => {
+    const prevG = process.env.GEMINI_API_KEY;
+    const prevO = process.env.OPENAI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    try {
+      const ctx = setup();
+
+      // 1. TXT metin çıkarımı
+      const ext = await request(ctx.app)
+        .post('/api/ai/extract-text')
+        .send({
+          filename: 'basinc.txt',
+          contentBase64: Buffer.from('Katı ve sıvı basıncını etkileyen değişkenleri analiz eder.', 'utf8').toString('base64'),
+        });
+      expect(ext.status).toBe(200);
+      expect(ext.body.text).toContain('Katı ve sıvı basıncı');
+
+      // 2. Taslak üretimi — veritabanına yazmamalı
+      const gen = await request(ctx.app).post('/api/ai/generate-objective').send({
+        subject: 'Fen Bilimleri',
+        grade: 8,
+        code: 'F.8.3.1',
+        objective_text: ext.body.text,
+      });
+      expect(gen.status).toBe(200);
+      expect(gen.body.source).toBe('fallback');
+      expect(gen.body.draft.misconceptions).toHaveLength(3);
+      expect(gen.body.draft.diagnosticItems).toHaveLength(6);
+      expect(gen.body.draft.transferItems).toHaveLength(3);
+
+      const objsBefore = await request(ctx.app).get('/api/objectives');
+      expect(objsBefore.body).toHaveLength(1); // Hâlâ yalnızca seed kazanımı var
+
+      // 3. Öğretmen onayı + otomatik bilet oluşturma
+      const conf = await request(ctx.app).post('/api/objectives/confirm').send({
+        draft: gen.body.draft,
+        classLabel: '8-A',
+        studentCount: 30,
+      });
+      expect(conf.status).toBe(201);
+      expect(conf.body.objectiveId).toBeTruthy();
+      expect(conf.body.diagnosticCount).toBe(6);
+      expect(conf.body.transferCount).toBe(3);
+      expect(conf.body.ticket).toMatchObject({ classLabel: '8-A', studentCount: 30 });
+
+      const objsAfter = await request(ctx.app).get('/api/objectives');
+      expect(objsAfter.body).toHaveLength(2);
+
+      // 4. Yeni kazanımla demo yanıt yükleme → analiz → tekrar kâğıdı
+      const ticketId = conf.body.ticket.id;
+      const demo = await request(ctx.app).get(`/api/objectives/${conf.body.objectiveId}/demo-class`);
+      expect(demo.status).toBe(200);
+      expect(demo.body.responses).toHaveLength(180);
+
+      const save = await request(ctx.app)
+        .post(`/api/tickets/${ticketId}/responses`)
+        .send({ responses: demo.body.responses });
+      expect(save.status).toBe(200);
+      expect(save.body.total).toBe(180);
+
+      const analytics = await request(ctx.app).get(`/api/tickets/${ticketId}/analytics`);
+      expect(analytics.status).toBe(200);
+      expect(analytics.body.summary.studentCount).toBe(30);
+      expect(analytics.body.dominantMisconception).not.toBeNull();
+      expect(analytics.body.heatmap.cells).toHaveLength(30);
+
+      const retest = await request(ctx.app).get(`/api/tickets/${ticketId}/retest`);
+      expect(retest.status).toBe(200);
+      expect(retest.body.items).toHaveLength(3);
+    } finally {
+      if (prevG !== undefined) process.env.GEMINI_API_KEY = prevG;
+      if (prevO !== undefined) process.env.OPENAI_API_KEY = prevO;
+    }
   });
 });

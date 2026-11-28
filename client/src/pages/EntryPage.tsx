@@ -138,7 +138,7 @@ export function EntryPage({ ticketId, navigate }: Props) {
         setGrid(initial);
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Bilet yüklenemedi.');
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Quiz yüklenemedi.');
       });
     return () => {
       cancelled = true;

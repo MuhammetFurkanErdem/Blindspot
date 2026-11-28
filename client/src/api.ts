@@ -2,6 +2,7 @@
 import type { AnalyticsReport } from '../../shared/analysis.js';
 import type { Confidence, Item, Misconception, Objective, OptionLabel, ResponseRecord, Ticket } from '../../shared/types.js';
 import type { SuggestKind, SuggestResult } from '../../server/ai.js';
+import type { GenerateObjectiveResult, ObjectiveDraft } from '../../server/objectiveGenerator.js';
 
 export interface ObjectiveSummary extends Objective {
   misconceptionCount: number;
@@ -47,10 +48,14 @@ export interface ResponseUpsertInput {
   confidence: Confidence | null;
 }
 
-async function req<T>(url: string, init?: RequestInit): Promise<T> {
+async function req<T>(url: string, init?: RequestInit & { timeoutMs?: number }): Promise<T> {
+  const { timeoutMs, ...rest } = init ?? {};
+  const signal =
+    rest.signal ?? (timeoutMs && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined);
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
-    ...init,
+    headers: { 'Content-Type': 'application/json', ...(rest.headers ?? {}) },
+    ...rest,
+    signal,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -67,6 +72,7 @@ export const api = {
   listTickets: () => req<TicketListItem[]>('/api/tickets'),
   createTicket: (body: { objectiveId: string; classLabel: string; studentCount: number }) =>
     req<Ticket>('/api/tickets', { method: 'POST', body: JSON.stringify(body) }),
+  deleteTicket: (id: number) => req<{ ok: boolean; deletedId: number }>(`/api/tickets/${id}`, { method: 'DELETE' }),
   getTicket: (id: number) => req<TicketDetail>(`/api/tickets/${id}`),
   saveResponses: (id: number, responses: ResponseUpsertInput[], replace = false) =>
     req<{ saved: number; deleted: number; total: number }>(`/api/tickets/${id}/responses`, {
@@ -77,4 +83,30 @@ export const api = {
   getRetest: (id: number) => req<RetestPayload>(`/api/tickets/${id}/retest`),
   suggestAi: (body: { ticketId: number; misconceptionId: string; kind: SuggestKind }) =>
     req<SuggestResult>('/api/ai/suggest', { method: 'POST', body: JSON.stringify(body) }),
+  extractText: (body: { filename: string; contentBase64: string }) =>
+    req<{ text: string; chars: number }>('/api/ai/extract-text', { method: 'POST', body: JSON.stringify(body) }),
+  generateObjective: (body: {
+    subject: string;
+    grade: number;
+    code?: string;
+    objective_text?: string;
+    pdf_base64?: string;
+    pdf_filename?: string;
+    question_count?: number;
+    retest_count?: number;
+  }) =>
+    req<GenerateObjectiveResult>('/api/ai/generate-objective', {
+      method: 'POST',
+      body: JSON.stringify(body),
+      timeoutMs: 65000,
+    }),
+  confirmObjective: (body: { draft: ObjectiveDraft; classLabel?: string; studentCount?: number }) =>
+    req<{
+      objectiveId: string;
+      objective: Objective;
+      misconceptionIds: string[];
+      diagnosticCount: number;
+      transferCount: number;
+      ticket: Ticket | null;
+    }>('/api/objectives/confirm', { method: 'POST', body: JSON.stringify(body) }),
 };
