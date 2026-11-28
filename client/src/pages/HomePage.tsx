@@ -113,18 +113,6 @@ export function HomePage({ navigate }: Props) {
 
   return (
     <div className="space-y-6">
-      {/* ÜST HERO KARTI */}
-      <section className="ios-card">
-        <h1 className="max-w-3xl text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl dark:text-white">
-          Öğrencilerin{' '}
-          <span className="text-rose-600 dark:text-rose-400">&ldquo;eminim&rdquo;</span> deyip{' '}
-          <span className="text-rose-600 dark:text-rose-400">yanlış</span> yaptığı konuları bul.
-        </h1>
-        <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-[15px] dark:text-slate-300">
-          6 soruluk kâğıt quiz yap, cevapları gir. Ertesi dersin ilk 5 dakikasında neyi düzelteceğin hazır olsun.
-        </p>
-      </section>
-
       {error && (
         <div
           role="alert"
@@ -140,9 +128,9 @@ export function HomePage({ navigate }: Props) {
         <section className="ios-card lg:col-span-7">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-lg font-bold tracking-tight text-slate-950 dark:text-white">
+              <h1 className="text-lg font-bold tracking-tight text-slate-950 dark:text-white">
                 Yeni Kısa Quiz Hazırla
-              </h2>
+              </h1>
               <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                 Konuyu ve öğrenci sayısını seç; yazdırılabilir quiz ve cevap kâğıdı hemen hazırlanır.
               </p>

@@ -259,7 +259,11 @@ export function App() {
               </svg>
             </span>
             <div className="min-w-0 leading-tight">
-              <div className="truncate text-[15px] font-bold tracking-tight text-slate-950 dark:text-white">
+              <div
+                className={`truncate font-extrabold tracking-tight text-slate-950 dark:text-white ${
+                  showSteps ? 'text-lg lg:text-[21px]' : 'text-xl sm:text-[22px]'
+                }`}
+              >
                 Kör Nokta
               </div>
               <div
