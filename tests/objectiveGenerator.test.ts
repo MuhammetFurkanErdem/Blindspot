@@ -107,6 +107,28 @@ describe('generateObjectiveDraft — LLM ve güvenli fallback', () => {
     expect(res.provider).toBe('openai');
   });
 
+  it('ilk Gemini modeli 503 verirse otomatik olarak yedek modele geçer ve başarır', async () => {
+    const calledUrls: string[] = [];
+    const fakeFetch = (async (url: unknown) => {
+      const u = String(url);
+      calledUrls.push(u);
+      if (u.includes('gemini-flash-lite-latest')) {
+        return new Response('high demand', { status: 503 });
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: JSON.stringify(FALLBACK_PRESSURE_DRAFT) }] } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as typeof fetch;
+
+    const res = await generateObjectiveDraft(input, { geminiApiKey: 'k', openaiApiKey: '', fetchImpl: fakeFetch });
+    expect(res.source).toBe('ai');
+    expect(res.model).toBe('gemini-3.5-flash-lite');
+    expect(calledUrls).toHaveLength(2);
+  });
+
   it('pdfBase64 verildiğinde Gemini ye ham PDF inlineData olarak gönderilir', async () => {
     let capturedBody = '';
     const fakeFetch = (async (_url: unknown, init?: RequestInit) => {

@@ -209,32 +209,47 @@ export function parseDraft(kind: SuggestKind, text: string): Draft | null {
   };
 }
 
+const SUGGEST_GEMINI_CHAIN = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-flash-latest'];
+
 export const suggest: SuggestFn = async (input, opts = {}) => {
   const apiKey = opts.apiKey ?? process.env.GEMINI_API_KEY;
   if (!apiKey) return fallbackSuggestion(input, 'API anahtarı tanımlı değil (GEMINI_API_KEY).');
-  const model = opts.model ?? process.env.GEMINI_MODEL ?? 'gemini-flash-latest';
+  const preferred = opts.model ?? process.env.GEMINI_MODEL;
+  const models = preferred ? [...new Set([preferred, ...SUGGEST_GEMINI_CHAIN])] : SUGGEST_GEMINI_CHAIN;
   const fetchImpl = opts.fetchImpl ?? fetch;
-  try {
-    const res = await fetchImpl(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: buildPrompt(input) }] }],
-          generationConfig: { responseMimeType: 'application/json', temperature: 0.7 },
-        }),
-        signal: AbortSignal.timeout(opts.timeoutMs ?? 12000),
+  let lastReason = 'AI servisine ulaşılamadı.';
+
+  for (const model of models) {
+    try {
+      const res = await fetchImpl(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: buildPrompt(input) }] }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.7 },
+          }),
+          signal: AbortSignal.timeout(opts.timeoutMs ?? 20000),
+        }
+      );
+      if (!res.ok) {
+        lastReason = `AI servisi hata döndü (HTTP ${res.status}).`;
+        if (res.status === 503 || res.status === 429 || res.status === 404) continue;
+        return fallbackSuggestion(input, lastReason);
       }
-    );
-    if (!res.ok) return fallbackSuggestion(input, `AI servisi hata döndü (HTTP ${res.status}).`);
-    const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-    const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
-    const draft = parseDraft(input.kind, text);
-    if (!draft) return fallbackSuggestion(input, 'AI yanıtı beklenen biçimde değildi.');
-    return { source: 'ai', kind: input.kind, misconceptionId: input.misconception.id, status: 'taslak', notice: NOTICE, draft };
-  } catch (e) {
-    const msg = e instanceof Error && e.name === 'TimeoutError' ? 'AI servisi zaman aşımına uğradı.' : 'AI servisine ulaşılamadı.';
-    return fallbackSuggestion(input, msg);
+      const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+      const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+      const draft = parseDraft(input.kind, text);
+      if (!draft) {
+        lastReason = 'AI yanıtı beklenen biçimde değildi.';
+        continue;
+      }
+      return { source: 'ai', kind: input.kind, misconceptionId: input.misconception.id, status: 'taslak', notice: NOTICE, draft };
+    } catch (e) {
+      lastReason = e instanceof Error && e.name === 'TimeoutError' ? 'AI servisi zaman aşımına uğradı.' : 'AI servisine ulaşılamadı.';
+      return fallbackSuggestion(input, lastReason);
+    }
   }
+  return fallbackSuggestion(input, lastReason);
 };

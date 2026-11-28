@@ -588,6 +588,18 @@ function parseJsonLoose(text: string): unknown {
   return JSON.parse(cleaned);
 }
 
+const DEFAULT_GEMINI_CHAIN = [
+  'gemini-flash-lite-latest',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-latest',
+  'gemini-2.5-flash-lite',
+];
+
+function buildGeminiChain(preferred?: string): string[] {
+  const first = preferred ?? process.env.GEMINI_MODEL;
+  return first ? [...new Set([first, ...DEFAULT_GEMINI_CHAIN])] : DEFAULT_GEMINI_CHAIN;
+}
+
 export const generateObjectiveDraft: GenerateObjectiveFn = async (input, opts = {}) => {
   const geminiKey = opts.geminiApiKey ?? process.env.GEMINI_API_KEY;
   const openaiKey = opts.openaiApiKey ?? process.env.OPENAI_API_KEY;
@@ -599,53 +611,103 @@ export const generateObjectiveDraft: GenerateObjectiveFn = async (input, opts = 
   const fetchImpl = opts.fetchImpl ?? fetch;
   const timeoutMs = opts.timeoutMs ?? 60000;
   const prompt = buildObjectivePrompt(input);
+  const att = resolveAttachment(input);
 
   const fail = (reason: string, detail: string) => {
     console.error(`[AI generate-objective] ${reason} — ${detail}`);
     return pickFallbackDraft(input, reason, detail);
   };
 
-  const att = resolveAttachment(input);
+  let lastReason = 'AI servisine ulaşılamadı.';
+  let lastDetail = '';
 
-  try {
-    let rawText = '';
-    let provider: 'gemini' | 'openai' = 'gemini';
-    let model = '';
+  // 1. Gemini (otomatik model zinciri: 503/429/404 durumunda sıradaki müsait modele geçer)
+  if (geminiKey) {
+    const models = buildGeminiChain(opts.geminiModel);
+    const parts: Record<string, unknown>[] = [];
+    if (att) parts.push({ inlineData: { mimeType: att.mimeType, data: att.base64 } });
+    parts.push({ text: prompt });
 
-    if (geminiKey) {
-      provider = 'gemini';
-      model = opts.geminiModel ?? process.env.GEMINI_MODEL ?? 'gemini-flash-latest';
-      const parts: Record<string, unknown>[] = [];
-      if (att) {
-        parts.push({ inlineData: { mimeType: att.mimeType, data: att.base64 } });
-      }
-      parts.push({ text: prompt });
+    for (const model of models) {
+      try {
+        const generationConfig: Record<string, unknown> = {
+          responseMimeType: 'application/json',
+          temperature: 0.3,
+          ...(model.includes('lite') ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
+        };
 
-      const res = await fetchImpl(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts }],
-            generationConfig: {
-              responseMimeType: 'application/json',
-              temperature: 0.3,
-              thinkingConfig: { thinkingBudget: 0 },
-            },
-          }),
-          signal: AbortSignal.timeout(timeoutMs),
+        const res = await fetchImpl(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
+            body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
+            signal: AbortSignal.timeout(timeoutMs),
+          }
+        );
+
+        if (!res.ok) {
+          const errBody = await res.text().catch(() => '');
+          lastReason = `Gemini servisi hata döndü (HTTP ${res.status}).`;
+          lastDetail = `HTTP ${res.status} (${model}): ${errBody.slice(0, 300)}`;
+          // Yoğunluk (503), kota (429) veya model bulunamadı (404) ise sıradaki modele geç
+          if (res.status === 503 || res.status === 429 || res.status === 404) {
+            console.warn(`[AI generate-objective] ${model} HTTP ${res.status}, sonraki modele geçiliyor...`);
+            continue;
+          }
+          break;
         }
-      );
-      if (!res.ok) {
-        const errBody = await res.text().catch(() => '');
-        return fail(`Gemini servisi hata döndü (HTTP ${res.status}).`, `HTTP ${res.status} (${model}): ${errBody.slice(0, 300)}`);
+
+        const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+        const rawText = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+
+        let parsed: unknown;
+        try {
+          parsed = parseJsonLoose(rawText);
+        } catch (e) {
+          lastReason = 'AI yanıtı geçerli JSON biçiminde değildi.';
+          lastDetail = `JSON parse hatası (${model}): ${e instanceof Error ? e.message : String(e)} | Ham: ${rawText.slice(0, 200)}`;
+          continue;
+        }
+
+        const validated = validateObjectiveDraft(parsed);
+        if (!validated.ok) {
+          const summary = validated.errors.slice(0, 3).map((x) => `${x.field}: ${x.message}`).join(' ; ');
+          lastReason = `AI yanıtı şema doğrulamasından geçemedi (${validated.errors[0]?.message ?? 'geçersiz şema'}).`;
+          lastDetail = `${model}: ${summary}`;
+          continue;
+        }
+
+        return {
+          source: 'ai',
+          provider: 'gemini',
+          model,
+          status: 'taslak',
+          notice: DRAFT_NOTICE,
+          draft: validated.value,
+        };
+      } catch (e) {
+        const isTimeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
+        lastReason = isTimeout
+          ? `AI servisi ${Math.round(timeoutMs / 1000)} sn zaman aşımına uğradı.`
+          : 'AI servisine ulaşılamadı.';
+        lastDetail = `${model}: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`;
+        if (!isTimeout) break;
       }
-      const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-      rawText = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
-    } else if (openaiKey) {
-      provider = 'openai';
-      model = opts.openaiModel ?? process.env.OPENAI_MODEL ?? 'gpt-4o-mini';
+    }
+  }
+
+  // 2. OpenAI (birincil veya Gemini zinciri tükendiğinde yedek sağlayıcı)
+  if (openaiKey) {
+    const model = opts.openaiModel ?? process.env.OPENAI_MODEL ?? 'gpt-4o-mini';
+    try {
+      const content =
+        att && att.mimeType.startsWith('image/')
+          ? [
+              { type: 'image_url', image_url: { url: `data:${att.mimeType};base64,${att.base64}` } },
+              { type: 'text', text: prompt },
+            ]
+          : prompt;
       const res = await fetchImpl('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
@@ -653,7 +715,7 @@ export const generateObjectiveDraft: GenerateObjectiveFn = async (input, opts = 
           model,
           response_format: { type: 'json_object' },
           temperature: 0.3,
-          messages: [{ role: 'user', content: prompt }],
+          messages: [{ role: 'user', content }],
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
@@ -662,41 +724,39 @@ export const generateObjectiveDraft: GenerateObjectiveFn = async (input, opts = 
         return fail(`OpenAI servisi hata döndü (HTTP ${res.status}).`, `HTTP ${res.status} (${model}): ${errBody.slice(0, 300)}`);
       }
       const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-      rawText = data.choices?.[0]?.message?.content ?? '';
-    }
-
-    let parsed: unknown;
-    try {
-      parsed = parseJsonLoose(rawText);
+      const rawText = data.choices?.[0]?.message?.content ?? '';
+      let parsed: unknown;
+      try {
+        parsed = parseJsonLoose(rawText);
+      } catch (e) {
+        return fail(
+          'AI yanıtı geçerli JSON biçiminde değildi.',
+          `JSON parse hatası (${model}): ${e instanceof Error ? e.message : String(e)}`
+        );
+      }
+      const validated = validateObjectiveDraft(parsed);
+      if (!validated.ok) {
+        const summary = validated.errors.slice(0, 3).map((x) => `${x.field}: ${x.message}`).join(' ; ');
+        return fail(`AI yanıtı şema doğrulamasından geçemedi (${validated.errors[0]?.message ?? 'geçersiz şema'}).`, summary);
+      }
+      return {
+        source: 'ai',
+        provider: 'openai',
+        model,
+        status: 'taslak',
+        notice: DRAFT_NOTICE,
+        draft: validated.value,
+      };
     } catch (e) {
-      return fail(
-        'AI yanıtı geçerli JSON biçiminde değildi.',
-        `JSON parse hatası (${model}): ${e instanceof Error ? e.message : String(e)} | Ham: ${rawText.slice(0, 200)}`
-      );
+      const isTimeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
+      const reason = isTimeout
+        ? `AI servisi ${Math.round(timeoutMs / 1000)} sn zaman aşımına uğradı.`
+        : 'AI servisine ulaşılamadı.';
+      return fail(reason, e instanceof Error ? `${e.name}: ${e.message}` : String(e));
     }
-
-    const validated = validateObjectiveDraft(parsed);
-    if (!validated.ok) {
-      const summary = validated.errors.slice(0, 3).map((x) => `${x.field}: ${x.message}`).join(' ; ');
-      return fail(`AI yanıtı şema doğrulamasından geçemedi (${validated.errors[0]?.message ?? 'geçersiz şema'}).`, summary);
-    }
-
-    return {
-      source: 'ai',
-      provider,
-      model,
-      status: 'taslak',
-      notice: DRAFT_NOTICE,
-      draft: validated.value,
-    };
-  } catch (e) {
-    const isTimeout = e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
-    const reason = isTimeout
-      ? `AI servisi ${Math.round(timeoutMs / 1000)} sn zaman aşımına uğradı.`
-      : 'AI servisine ulaşılamadı.';
-    const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
-    return fail(reason, detail);
   }
+
+  return fail(lastReason, lastDetail || lastReason);
 };
 
 // ——— Hafif PDF / TXT Metin Çıkarıcı (sıfır dış bağımlılık) ———
