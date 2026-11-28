@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type TicketDetail } from '../api.js';
 import { PrintableSheet } from '../components/PrintableSheet.js';
+import { ChevronRight, IosSwitch } from '../components/IosControls.js';
 
 interface Props {
   ticketId: number;
@@ -30,7 +31,7 @@ export function PrintTicketPage({ ticketId, navigate }: Props) {
 
   if (error) {
     return (
-      <div className="mx-auto max-w-3xl rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200">
+      <div className="mx-auto max-w-3xl rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200">
         {error}
       </div>
     );
@@ -41,10 +42,10 @@ export function PrintTicketPage({ ticketId, navigate }: Props) {
 
   return (
     <div className="space-y-5">
-      {/* Yazdırma dışı kontrol çubuğu */}
-      <div className="no-print mx-auto flex w-full max-w-[794px] flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3.5 shadow-xs backdrop-blur-md dark:border-white/10 dark:bg-slate-900/80">
+      {/* Üst aksiyon kartı — mobilde alt alta tam genişlik, masaüstünde sağa hizalı yan yana */}
+      <div className="no-print ios-card mx-auto flex w-full max-w-[794px] flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <div className="text-sm font-semibold text-slate-950 dark:text-white">
+          <div className="text-base font-bold text-slate-950 dark:text-white">
             {data.ticket.classLabel} — Kısa Quiz ({data.items.length} Soru)
           </div>
           <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
@@ -52,40 +53,41 @@ export function PrintTicketPage({ ticketId, navigate }: Props) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:min-h-0 dark:border-white/15 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-            <input
-              type="checkbox"
-              checked={showKey}
-              onChange={(e) => setShowKey(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 accent-rose-600"
-            />
-            Cevap Anahtarı
-          </label>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="min-h-[44px] rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-700 sm:min-h-0 dark:bg-rose-600 dark:hover:bg-rose-500"
-          >
-            Yazdır / PDF Kaydet
-          </button>
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+          <IosSwitch
+            label="Cevap Anahtarı"
+            checked={showKey}
+            onChange={setShowKey}
+            className="w-full sm:w-auto"
+          />
           <button
             type="button"
             onClick={() => navigate(`#/tickets/${ticketId}/enter`)}
-            className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 sm:min-h-0 dark:border-white/15 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700"
+            className="btn-tinted w-full sm:w-auto"
           >
-            Cevapları Gir →
+            <span>Cevapları Gir</span>
+            <ChevronRight />
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="btn-primary w-full sm:w-auto"
+          >
+            Yazdır / PDF Kaydet
           </button>
         </div>
       </div>
 
-      <PrintableSheet
-        title="Kısa Quiz"
-        ticket={data.ticket}
-        objective={data.objective}
-        items={data.items}
-        showAnswerKey={showKey}
-      />
+      {/* Kâğıt önizlemesi dış sarmalayıcısı: rounded-2xl + yumuşak gölge (yazdırmada sıfırlanır) */}
+      <div className="mx-auto w-full max-w-[794px] rounded-2xl shadow-[0_12px_36px_rgba(15,23,42,0.1)] dark:shadow-[0_14px_40px_rgba(0,0,0,0.45)] print:rounded-none print:shadow-none">
+        <PrintableSheet
+          title="Kısa Quiz"
+          ticket={data.ticket}
+          objective={data.objective}
+          items={data.items}
+          showAnswerKey={showKey}
+        />
+      </div>
     </div>
   );
 }

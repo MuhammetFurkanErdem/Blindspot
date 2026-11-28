@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, type TicketAnalytics } from '../api.js';
 import type { MatrixCellState, ResponseState } from '../../../shared/types.js';
 import type { SuggestKind, SuggestResult } from '../../../server/ai.js';
+import { BtnSpinner, ChevronRight, IosSegmentedControl } from '../components/IosControls.js';
 
 interface Props {
   ticketId: number;
@@ -112,18 +113,19 @@ export function DashboardPage({ ticketId, navigate }: Props) {
 
   if (data.summary.answeredCount === 0) {
     return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-black/5 bg-white p-8 text-center shadow-xs dark:border-white/10 dark:bg-[#111827]">
+      <div className="ios-card mx-auto max-w-xl text-center">
         <h1 className="text-lg font-bold text-slate-900 dark:text-white">{data.ticket.classLabel} — Henüz yanıt girilmedi</h1>
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
           Karar panelini ve ısı haritasını görmek için öğrenci kâğıtlarını veri girişi ekranından girin, optik tarayın
           veya demo sınıfını yükleyin.
         </p>
         <button
           type="button"
           onClick={() => navigate(`#/tickets/${ticketId}/enter`)}
-          className="mt-5 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
+          className="btn-primary mt-5"
         >
-          Veri Girişine Git →
+          <span>Cevapları Gir</span>
+          <ChevronRight />
         </button>
       </div>
     );
@@ -135,42 +137,43 @@ export function DashboardPage({ ticketId, navigate }: Props) {
   return (
     <div className="space-y-6">
       {/* Başlık + Aksiyonlar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
             {data.objective.grade}. Sınıf {data.objective.subject} · {data.objective.code}
           </div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            {data.ticket.classLabel} — Öğretmen Karar Paneli
+            {data.ticket.classLabel} — Sonuçlar
           </h1>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <button
             type="button"
             onClick={() => navigate(`#/tickets/${ticketId}/enter`)}
-            className="rounded-lg border border-black/10 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            className="btn-glass w-full sm:w-auto"
           >
             Yanıtları Düzenle
           </button>
           <button
             type="button"
             onClick={() => navigate(`#/tickets/${ticketId}/retest`)}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
+            className="btn-primary w-full sm:w-auto"
           >
-            3 Soruluk Transfer Tekrar Kâğıdı (PDF) →
+            <span>Tekrar Kâğıdını Hazırla (PDF)</span>
+            <ChevronRight />
           </button>
         </div>
       </div>
 
       {/* 4 Özet Metrik Kartı — mobilde 2×2, masaüstünde 4×1 */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl border border-black/5 bg-white p-4 shadow-xs dark:border-white/10 dark:bg-[#111827]">
+        <div className="ios-card">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Katılım</div>
           <div className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{summary.studentCount}</div>
           <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{summary.answeredCount} toplam yanıt</div>
         </div>
 
-        <div className="rounded-2xl border border-black/5 bg-white p-4 shadow-xs dark:border-white/10 dark:bg-[#111827]">
+        <div className="ios-card">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Doğru Oranı</div>
           <div className="mt-1 text-2xl font-bold tracking-tight text-emerald-700 dark:text-emerald-400">
             {pct(summary.correctRate)}
@@ -180,7 +183,7 @@ export function DashboardPage({ ticketId, navigate }: Props) {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-rose-200/80 bg-rose-50/70 p-4 shadow-xs dark:border-rose-500/30 dark:bg-rose-950/30">
+        <div className="ios-card border-rose-200/80 bg-rose-50/70 dark:border-rose-500/30 dark:bg-rose-950/30">
           <div className="text-xs font-semibold text-rose-700 dark:text-rose-300">Kör Nokta Oranı</div>
           <div className="mt-1 text-2xl font-bold tracking-tight text-rose-700 dark:text-rose-400">
             {pct(summary.blindSpotRate)}
@@ -190,7 +193,7 @@ export function DashboardPage({ ticketId, navigate }: Props) {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-black/5 bg-white p-4 shadow-xs dark:border-white/10 dark:bg-[#111827]">
+        <div className="ios-card">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Acil Müdahale Grubu</div>
           <div className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{data.urgentGroup.length}</div>
           <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Baskın yanılgıda emin yanlış</div>
@@ -199,7 +202,7 @@ export function DashboardPage({ ticketId, navigate }: Props) {
 
       {/* Öncelikli Karar Kartı */}
       {dom ? (
-        <section className="rounded-2xl border border-rose-300/90 bg-white p-5 shadow-xs sm:p-6 dark:border-rose-500/40 dark:bg-[#111827]">
+        <section className="ios-card border-rose-300/90 dark:border-rose-500/40">
           <div>
             <span className="inline-flex items-center rounded-full bg-rose-600 px-3 py-0.5 text-[11px] font-semibold tracking-wide text-white">
               Öncelikli Karar Kartı · Ertesi Dersin İlk 5 Dakikası
@@ -269,18 +272,22 @@ export function DashboardPage({ ticketId, navigate }: Props) {
                 <button
                   type="button"
                   disabled={aiLoading !== null}
+                  data-loading={aiLoading === 'activity' ? 'true' : undefined}
                   onClick={() => requestAiDraft(dom.id, 'activity')}
-                  className="rounded-lg border border-black/10 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  className="btn-glass btn-sm"
                 >
-                  {aiLoading === 'activity' ? 'Hazırlanıyor...' : 'Alternatif 5 dk Etkinlik Taslağı'}
+                  {aiLoading === 'activity' && <BtnSpinner />}
+                  <span className="btn-label">Alternatif 5 dk Etkinlik Taslağı</span>
                 </button>
                 <button
                   type="button"
                   disabled={aiLoading !== null}
+                  data-loading={aiLoading === 'question' ? 'true' : undefined}
                   onClick={() => requestAiDraft(dom.id, 'question')}
-                  className="rounded-lg border border-black/10 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                  className="btn-glass btn-sm"
                 >
-                  {aiLoading === 'question' ? 'Hazırlanıyor...' : 'Ek Soru Taslağı'}
+                  {aiLoading === 'question' && <BtnSpinner />}
+                  <span className="btn-label">Ek Soru Taslağı</span>
                 </button>
               </div>
             </div>
@@ -354,7 +361,7 @@ export function DashboardPage({ ticketId, navigate }: Props) {
       )}
 
       {/* Tüm kavram yanılgıları öncelik sıralaması */}
-      <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-[#111827]">
+      <section className="ios-card">
         <h2 className="text-base font-bold text-slate-900 dark:text-white">Kavram Yanılgısı Öncelik Sıralaması</h2>
         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
           Deterministik formül:{' '}
@@ -413,7 +420,7 @@ export function DashboardPage({ ticketId, navigate }: Props) {
                     <button
                       type="button"
                       onClick={() => setExpandedMis(expandedMis === m.id ? null : m.id)}
-                      className="rounded-md border border-black/10 px-2 py-0.5 text-[11px] font-medium text-slate-700 transition hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-slate-800"
+                      className="btn-glass btn-sm"
                     >
                       {expandedMis === m.id ? 'Gizle' : '5 dk Kart'}
                     </button>
@@ -426,7 +433,7 @@ export function DashboardPage({ ticketId, navigate }: Props) {
       </section>
 
       {/* Sınıf Isı Haritası + Filtreli Öğrenci Grupları */}
-      <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-[#111827]">
+      <section className="ios-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white">Sınıf Isı Haritası</h2>
@@ -434,30 +441,15 @@ export function DashboardPage({ ticketId, navigate }: Props) {
               Yalnızca yoklama numaraları gösterilir — kişisel veri yoktur.
             </p>
           </div>
-          <div className="inline-flex rounded-full border border-black/5 bg-slate-100 p-0.5 text-xs dark:border-white/10 dark:bg-slate-800">
-            <button
-              type="button"
-              onClick={() => setMapMode('misconception')}
-              className={`rounded-full px-3 py-1 font-medium transition-all ${
-                mapMode === 'misconception'
-                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-950 dark:text-white'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              Yanılgıya Göre
-            </button>
-            <button
-              type="button"
-              onClick={() => setMapMode('item')}
-              className={`rounded-full px-3 py-1 font-medium transition-all ${
-                mapMode === 'item'
-                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-950 dark:text-white'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              Soruya Göre
-            </button>
-          </div>
+          <IosSegmentedControl
+            ariaLabel="Isı haritası görünümü"
+            value={mapMode}
+            onChange={setMapMode}
+            options={[
+              { value: 'misconception', label: 'Yanılgıya Göre' },
+              { value: 'item', label: 'Soruya Göre' },
+            ]}
+          />
         </div>
 
         {/* Renk ve kısaltma lejantı */}
@@ -474,31 +466,21 @@ export function DashboardPage({ ticketId, navigate }: Props) {
           ))}
         </div>
 
-        {/* Filtreli öğrenci grupları */}
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          {(
-            [
-              ['ALL', `Tümü (${data.heatmap.students.length})`],
-              ['URGENT', `Acil Müdahale (${data.urgentGroup.length})`],
-              ['WRONG_SURE', `Yanlış + Emin (${data.studentGroups.WRONG_SURE.length})`],
-              ['WRONG_UNSURE', `Yanlış + Emin Değil (${data.studentGroups.WRONG_UNSURE.length})`],
-              ['CORRECT_UNSURE', `Doğru + Emin Değil (${data.studentGroups.CORRECT_UNSURE.length})`],
-              ['CORRECT_SURE', `Doğru + Emin (${data.studentGroups.CORRECT_SURE.length})`],
-            ] as [FilterKey, string][]
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setFilter(k)}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-all ${
-                filter === k
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
-                  : 'border border-black/10 bg-white text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        {/* Filtreli öğrenci grupları (iOS Segmented Control) */}
+        <div className="mt-4">
+          <IosSegmentedControl
+            ariaLabel="Öğrenci grubu filtresi"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'ALL', label: `Tümü (${data.heatmap.students.length})` },
+              { value: 'URGENT', label: `Acil Müdahale (${data.urgentGroup.length})` },
+              { value: 'WRONG_SURE', label: `Kör Nokta (${data.studentGroups.WRONG_SURE.length})` },
+              { value: 'WRONG_UNSURE', label: `Yanlış+Emin Değil (${data.studentGroups.WRONG_UNSURE.length})` },
+              { value: 'CORRECT_UNSURE', label: `Doğru+Emin Değil (${data.studentGroups.CORRECT_UNSURE.length})` },
+              { value: 'CORRECT_SURE', label: `Doğru+Emin (${data.studentGroups.CORRECT_SURE.length})` },
+            ]}
+          />
         </div>
 
         {filter !== 'ALL' && (

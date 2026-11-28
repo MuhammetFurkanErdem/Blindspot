@@ -249,13 +249,13 @@ export function App() {
             )}
           </div>
 
-          {/* Sağ: 40x40 yuvarlak liquid glass tema tuşu */}
+          {/* Sağ: 40x40 yuvarlak liquid glass tema tuşu (.btn-icon) */}
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Açık moda geç' : 'Koyu moda geç'}
             title={theme === 'dark' ? 'Açık moda geç' : 'Koyu moda geç'}
-            className="liquid-glass-surface inline-flex h-10 w-10 shrink-0 items-center justify-center justify-self-end rounded-full text-slate-700 transition-transform duration-150 hover:text-slate-950 active:scale-[0.95] focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/60 dark:text-slate-200 dark:hover:text-white"
+            className="btn-icon justify-self-end"
           >
             {theme === 'dark' ? (
               <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

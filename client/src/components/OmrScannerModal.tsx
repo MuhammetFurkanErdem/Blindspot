@@ -266,7 +266,7 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm">
-      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-black/10 bg-white shadow-xl dark:border-white/10 dark:bg-[#111827]">
+      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-black/10 bg-white shadow-2xl dark:border-white/10 dark:bg-[#111827]">
         {/* Başlık */}
         <header className="flex items-center justify-between border-b border-black/5 px-5 py-3.5 dark:border-white/10">
           <div>
@@ -281,16 +281,19 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
               stopCamera();
               onClose();
             }}
-            className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
+            aria-label="Kapat"
+            className="btn-icon"
           >
-            Kapat
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
           </button>
         </header>
 
         {/* Gövde */}
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
           <div className="flex flex-wrap items-center gap-2">
-            <label className="cursor-pointer rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200">
+            <label className="btn-tinted btn-sm">
               {busy ? 'Okunuyor...' : 'Fotoğraf Yükle (Tekli / Çoklu)'}
               <input
                 type="file"
@@ -303,28 +306,16 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
             </label>
 
             {!cameraOn ? (
-              <button
-                type="button"
-                onClick={startCamera}
-                className="rounded-lg border border-black/10 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              >
+              <button type="button" onClick={startCamera} className="btn-glass btn-sm">
                 Kameradan Tara
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={stopCamera}
-                className="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200"
-              >
+              <button type="button" onClick={stopCamera} className="btn-tinted btn-sm">
                 Kamerayı Kapat
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={runSimulatedScan}
-              className="rounded-lg border border-black/10 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
+            <button type="button" onClick={runSimulatedScan} className="btn-glass btn-sm">
               Örnek Optik Kâğıt Tara (No #{simStudentNo})
             </button>
           </div>
@@ -477,7 +468,7 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
                 stopCamera();
                 onClose();
               }}
-              className="rounded-lg border border-black/10 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="btn-glass btn-sm"
             >
               İptal
             </button>
@@ -485,7 +476,7 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
               type="button"
               disabled={scans.length === 0}
               onClick={commitAll}
-              className="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
+              className="btn-primary h-9 px-4 text-xs"
             >
               {scans.length > 1 ? `Tümünü Izgaraya Aktar (${scans.length} kâğıt)` : 'Izgaraya Aktar'}
             </button>

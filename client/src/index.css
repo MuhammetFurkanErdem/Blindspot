@@ -99,8 +99,261 @@
   .liquid-glass-capsule,
   .liquid-glass-capsule-desktop,
   .tab-label-row,
-  .tab-label-inner {
+  .tab-label-inner,
+  .btn-primary,
+  .btn-tinted,
+  .btn-glass,
+  .btn-icon,
+  .ios-switch-track,
+  .ios-switch-knob {
     transition: none !important;
+    transform: none !important;
+  }
+}
+
+/* ——— iOS 26 Ortak Buton, Kart, Form ve Switch Sistemi ——— */
+@layer components {
+  .btn-primary,
+  .btn-tinted,
+  .btn-glass,
+  .btn-icon {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    border-radius: 9999px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1),
+      filter 200ms cubic-bezier(0.32, 0.72, 0, 1),
+      background-color 200ms ease,
+      box-shadow 200ms ease,
+      opacity 200ms ease;
+  }
+
+  .btn-primary:focus-visible,
+  .btn-tinted:focus-visible,
+  .btn-glass:focus-visible,
+  .btn-icon:focus-visible {
+    outline: 2px solid #e11d48;
+    outline-offset: 2px;
+  }
+
+  .btn-primary:active:not(:disabled):not([data-loading='true']),
+  .btn-tinted:active:not(:disabled):not([data-loading='true']),
+  .btn-glass:active:not(:disabled):not([data-loading='true']),
+  .btn-icon:active:not(:disabled):not([data-loading='true']) {
+    transform: scale(0.96);
+    filter: brightness(0.94);
+  }
+
+  .btn-primary:disabled,
+  .btn-tinted:disabled,
+  .btn-glass:disabled,
+  .btn-icon:disabled {
+    opacity: 0.45;
+    pointer-events: none;
+    transform: none;
+  }
+
+  @media (hover: hover) {
+    .btn-primary:hover:not(:disabled):not([data-loading='true']),
+    .btn-tinted:hover:not(:disabled):not([data-loading='true']),
+    .btn-glass:hover:not(:disabled):not([data-loading='true']),
+    .btn-icon:hover:not(:disabled):not([data-loading='true']) {
+      filter: brightness(1.06);
+    }
+  }
+
+  /* 1. Birincil dolu vurgu tuşu */
+  .btn-primary {
+    height: 3rem; /* 48px */
+    padding-inline: 1.5rem;
+    font-size: 15px;
+    color: #ffffff;
+    background: #e11d48;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 18px rgba(225, 29, 72, 0.35);
+  }
+  .dark .btn-primary {
+    background: #e11d48;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 6px 20px rgba(225, 29, 72, 0.42);
+  }
+
+  /* 2. Yarı saydam vurgu (tinted) tuşu */
+  .btn-tinted {
+    height: 2.75rem; /* 44px */
+    padding-inline: 1.25rem;
+    font-size: 0.875rem;
+    border: none;
+    color: #be123c;
+    background: rgba(225, 29, 72, 0.14);
+  }
+  .dark .btn-tinted {
+    color: #fda4af;
+    background: rgba(244, 63, 94, 0.16);
+  }
+
+  /* 3. Liquid glass ikincil tuş */
+  .btn-glass {
+    height: 2.75rem; /* 44px */
+    padding-inline: 1.25rem;
+    font-size: 0.875rem;
+    color: #0f172a;
+    background: var(--lg-bg-fallback);
+    border: 1px solid var(--lg-border-fallback);
+    box-shadow: var(--lg-shadow);
+  }
+  .dark .btn-glass {
+    color: #f1f5f9;
+  }
+
+  /* 4. 40x40 cam yuvarlak ikon tuşu */
+  .btn-icon {
+    height: 2.5rem;
+    width: 2.5rem;
+    padding: 0;
+    flex-shrink: 0;
+    color: #334155;
+    background: var(--lg-bg-fallback);
+    border: 1px solid var(--lg-border-fallback);
+    box-shadow: var(--lg-shadow);
+  }
+  .dark .btn-icon {
+    color: #e2e8f0;
+  }
+
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .btn-glass,
+    .btn-icon {
+      background: var(--lg-bg);
+      border-color: var(--lg-border);
+      backdrop-filter: blur(24px) saturate(150%);
+      -webkit-backdrop-filter: blur(24px) saturate(150%);
+    }
+  }
+
+  /* Kompakt boy yardımcı (çok tuşlu sayfalarda ikinciller için) */
+  .btn-sm {
+    height: 2.25rem; /* 36px */
+    padding-inline: 0.9rem;
+    font-size: 0.75rem;
+  }
+
+  /* Yükleniyor durumu: tuş genişliği sıçramadan iç spinner + hafif soluk etiket */
+  [data-loading='true'] {
+    pointer-events: none;
+  }
+  [data-loading='true'] .btn-label {
+    opacity: 0.55;
+  }
+
+  /* iOS Kart & Form Alanları */
+  .ios-card {
+    border-radius: 1.5rem; /* rounded-3xl */
+    border: 1px solid rgba(15, 23, 42, 0.07);
+    background: #ffffff;
+    padding: 1.25rem;
+    box-shadow: 0 6px 26px rgba(15, 23, 42, 0.05);
+  }
+  @media (min-width: 640px) {
+    .ios-card {
+      padding: 1.5rem;
+    }
+  }
+  .dark .ios-card {
+    border-color: rgba(255, 255, 255, 0.1);
+    background: #111827;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  }
+
+  .ios-input,
+  .ios-select {
+    height: 3rem; /* 48px */
+    width: 100%;
+    border-radius: 1rem; /* rounded-2xl */
+    border: 1px solid rgba(15, 23, 42, 0.14);
+    background: #ffffff;
+    padding-inline: 1rem;
+    font-size: 0.875rem;
+    color: #0f172a;
+    transition: border-color 180ms ease, box-shadow 180ms ease;
+  }
+  .dark .ios-input,
+  .dark .ios-select {
+    border-color: rgba(255, 255, 255, 0.16);
+    background: #0f172a;
+    color: #f8fafc;
+  }
+  .ios-input:focus,
+  .ios-select:focus {
+    outline: none;
+    border-color: #e11d48;
+    box-shadow: 0 0 0 2px rgba(225, 29, 72, 0.32);
+  }
+  .ios-select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 2.5rem;
+  }
+
+  .ios-textarea {
+    width: 100%;
+    border-radius: 1rem;
+    border: 1px solid rgba(15, 23, 42, 0.14);
+    background: #ffffff;
+    padding: 0.75rem 1rem;
+    font-size: 0.875rem;
+    color: #0f172a;
+    transition: border-color 180ms ease, box-shadow 180ms ease;
+  }
+  .dark .ios-textarea {
+    border-color: rgba(255, 255, 255, 0.16);
+    background: #0f172a;
+    color: #f8fafc;
+  }
+  .ios-textarea:focus {
+    outline: none;
+    border-color: #e11d48;
+    box-shadow: 0 0 0 2px rgba(225, 29, 72, 0.32);
+  }
+
+  /* iOS Switch */
+  .ios-switch-track {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 51px;
+    height: 31px;
+    flex-shrink: 0;
+    border-radius: 9999px;
+    padding: 2px;
+    background: rgba(120, 120, 128, 0.32);
+    transition: background-color 280ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .dark .ios-switch-track {
+    background: rgba(255, 255, 255, 0.2);
+  }
+  .ios-switch-track[aria-checked='true'] {
+    background: #e11d48;
+  }
+  .ios-switch-track:focus-visible {
+    outline: 2px solid #e11d48;
+    outline-offset: 2px;
+  }
+  .ios-switch-knob {
+    width: 27px;
+    height: 27px;
+    border-radius: 9999px;
+    background: #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22), 0 0 1px rgba(0, 0, 0, 0.08);
+    transform: translateX(0);
+    transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .ios-switch-track[aria-checked='true'] .ios-switch-knob {
+    transform: translateX(20px);
   }
 }
 

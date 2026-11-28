@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type RetestPayload } from '../api.js';
 import { PrintableSheet } from '../components/PrintableSheet.js';
+import { ChevronLeft, IosSwitch } from '../components/IosControls.js';
 
 interface Props {
   ticketId: number;
@@ -30,7 +31,7 @@ export function RetestPrintPage({ ticketId, navigate }: Props) {
 
   if (error) {
     return (
-      <div className="mx-auto max-w-3xl rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200">
+      <div className="mx-auto max-w-3xl rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200">
         {error}
       </div>
     );
@@ -45,7 +46,6 @@ export function RetestPrintPage({ ticketId, navigate }: Props) {
     year: 'numeric',
   });
 
-  // Öğretmen bilgisi öğrenciye ipucu vermemeli: yalnızca Cevap Anahtarı açıkken kâğıtta gösterilir
   const teacherSubtitle = showKey
     ? data.reason === 'oncelik'
       ? `Sınanan yanılgılar: ${data.targetMisconceptions.map((m) => m.title).join(' · ')}`
@@ -54,10 +54,10 @@ export function RetestPrintPage({ ticketId, navigate }: Props) {
 
   return (
     <div className="space-y-5">
-      <div className="no-print mx-auto w-full max-w-[794px] space-y-3 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3.5 shadow-xs backdrop-blur-md dark:border-white/10 dark:bg-slate-900/80">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="no-print ios-card mx-auto w-full max-w-[794px] space-y-4">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-slate-950 dark:text-white">
+            <div className="text-base font-bold text-slate-950 dark:text-white">
               Tekrar Kâğıdı (2 Gün Sonra) · {data.items.length} Soru
             </div>
             <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
@@ -66,44 +66,42 @@ export function RetestPrintPage({ ticketId, navigate }: Props) {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
             <button
               type="button"
               onClick={() => navigate(`#/tickets/${ticketId}/dashboard`)}
-              className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 sm:min-h-0 dark:border-white/15 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="btn-glass w-full sm:w-auto"
             >
-              ← Sonuçlara Dön
+              <ChevronLeft />
+              <span>Sonuçlara Dön</span>
             </button>
-            <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 sm:min-h-0 dark:border-white/15 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-              <input
-                type="checkbox"
-                checked={showKey}
-                onChange={(e) => setShowKey(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 accent-rose-600"
-              />
-              Cevap Anahtarı
-            </label>
+            <IosSwitch
+              label="Cevap Anahtarı"
+              checked={showKey}
+              onChange={setShowKey}
+              className="w-full sm:w-auto"
+            />
             <button
               type="button"
               onClick={() => window.print()}
-              className="min-h-[44px] rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-rose-700 sm:min-h-0 dark:bg-rose-600 dark:hover:bg-rose-500"
+              className="btn-primary w-full sm:w-auto"
             >
               Yazdır / PDF Kaydet
             </button>
           </div>
         </div>
 
-        {/* Bu tekrarda sınanan yanılgılar — M1/M2 kodu olmadan açık adlarıyla chip rozetler */}
+        {/* Bu tekrarda sınanan yanılgılar */}
         {data.reason === 'oncelik' && data.targetMisconceptions.length > 0 && (
-          <div className="border-t border-slate-200/80 pt-3 dark:border-white/10">
+          <div className="border-t border-slate-200/80 pt-3.5 dark:border-white/10">
             <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               Bu tekrarda sınanan yanılgılar
             </div>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <div className="mt-2 flex flex-wrap gap-1.5">
               {data.targetMisconceptions.map((m) => (
                 <span
                   key={m.id}
-                  className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200"
+                  className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-medium text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200"
                 >
                   {m.title}
                 </span>
@@ -113,15 +111,17 @@ export function RetestPrintPage({ ticketId, navigate }: Props) {
         )}
       </div>
 
-      <PrintableSheet
-        title="Tekrar Kâğıdı (2 Gün Sonra)"
-        subtitle={teacherSubtitle}
-        ticket={data.ticket}
-        objective={data.objective}
-        items={data.items}
-        dateLabel={scheduledDate}
-        showAnswerKey={showKey}
-      />
+      <div className="mx-auto w-full max-w-[794px] rounded-2xl shadow-[0_12px_36px_rgba(15,23,42,0.1)] dark:shadow-[0_14px_40px_rgba(0,0,0,0.45)] print:rounded-none print:shadow-none">
+        <PrintableSheet
+          title="Tekrar Kâğıdı (2 Gün Sonra)"
+          subtitle={teacherSubtitle}
+          ticket={data.ticket}
+          objective={data.objective}
+          items={data.items}
+          dateLabel={scheduledDate}
+          showAnswerKey={showKey}
+        />
+      </div>
     </div>
   );
 }
