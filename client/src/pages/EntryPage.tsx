@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { api, type TicketDetail } from '../api.js';
+import { OmrScannerModal, type ScannedStudentRow } from '../components/OmrScannerModal.js';
 import {
   formatCell,
   gridToResponses,
@@ -22,6 +23,7 @@ export function EntryPage({ ticketId, navigate }: Props) {
   const [grid, setGrid] = useState<string[][]>([]);
   const [saving, setSaving] = useState(false);
   const [loadingDemo, setLoadingDemo] = useState(false);
+  const [omrOpen, setOmrOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inputRefs = useRef<(HTMLInputElement | null)[][]>([]);
@@ -137,6 +139,23 @@ export function EntryPage({ ticketId, navigate }: Props) {
     }
   }
 
+  function applyOmrRows(scanned: ScannedStudentRow[]) {
+    setGrid((prev) => {
+      const next = prev.map((row) => [...row]);
+      for (const s of scanned) {
+        const rIdx = s.studentNo - 1;
+        if (rIdx < 0 || rIdx >= next.length) continue;
+        s.codes.forEach((code, cIdx) => {
+          if (cIdx < next[rIdx].length) next[rIdx][cIdx] = code;
+        });
+      }
+      return next;
+    });
+    setOmrOpen(false);
+    const nums = scanned.map((s) => `#${s.studentNo}`).join(', ');
+    setNotice(`OMR taraması tamamlandı: ${scanned.length} öğrenci (${nums}) ızgaraya aktarıldı. Kaydetmeyi unutmayın.`);
+  }
+
   async function loadDemoClass() {
     if (!data) return;
     setError(null);
@@ -185,6 +204,14 @@ export function EntryPage({ ticketId, navigate }: Props) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setOmrOpen(true)}
+              disabled={saving}
+              className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
+            >
+              📷 Optik Form Tara (OMR)
+            </button>
             <button
               type="button"
               onClick={loadDemoClass}
@@ -331,6 +358,14 @@ export function EntryPage({ ticketId, navigate }: Props) {
           </tbody>
         </table>
       </section>
+      {omrOpen && (
+        <OmrScannerModal
+          itemCount={cols}
+          studentCount={rows}
+          onApply={applyOmrRows}
+          onClose={() => setOmrOpen(false)}
+        />
+      )}
     </div>
   );
 }

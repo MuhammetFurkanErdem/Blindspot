@@ -1,4 +1,5 @@
 import type { Item, Objective, Ticket } from '../../../shared/types.js';
+import { OpticalForm } from './OpticalForm.js';
 
 interface Props {
   title: string;
@@ -65,9 +66,8 @@ export function PrintableSheet({
 
       {/* Öğrenci yönergesi */}
       <div className="mt-3 rounded border border-slate-400 bg-slate-50 px-3 py-2 text-xs text-slate-800">
-        <strong>Yönerge:</strong> Her soruda doğru olduğunu düşündüğünüz şıkkı daire içine alın, ardından altındaki{' '}
-        <strong>Güvenim</strong> satırında cevabınızdan ne kadar emin olduğunuzu işaretleyin (1: Emin değilim, 2: Kısmen
-        eminim, 3: Eminim).
+        <strong>Yönerge:</strong> Her soruda doğru şıkkı ve yanıtınızdan ne kadar emin olduğunuzu (1: Emin değilim, 2:
+        Kısmen eminim, 3: Eminim) sayfanın altındaki <strong>Optik Cevap Formu</strong>na koyu kalemle işaretleyiniz.
       </div>
 
       {/* Sorular */}
@@ -145,6 +145,9 @@ export function PrintableSheet({
           </li>
         ))}
       </ol>
+
+      {/* Optik Cevap Formu (OMR) */}
+      <OpticalForm items={items} showAnswerKey={showAnswerKey} />
 
       {/* Alt bilgi */}
       <footer className="mt-4 flex items-center justify-between border-t border-slate-300 pt-2 text-[10px] text-slate-500">

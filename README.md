@@ -8,7 +8,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![SQLite](https://img.shields.io/badge/SQLite-node%3Asqlite-003B57?logo=sqlite&logoColor=white)](https://nodejs.org/api/sqlite.html)
-[![Tests](https://img.shields.io/badge/Tests-76%2F76%20Passing-brightgreen)](#testler)
+[![Tests](https://img.shields.io/badge/Tests-82%2F82%20Passing-brightgreen)](#testler)
 
 *Öğrenci cihazı yok. Öğrenci hesabı yok. Kişisel veri yok.*  
 *Sadece kâğıt, kalem ve öğretmenin ertesi dersin ilk 5 dakikası için alacağı tek bir öncelikli karar.*
@@ -25,7 +25,7 @@ Sınıfta en tehlikeli hata, öğrencinin **bilmediğini bilmesi** değil; **yan
 
 ```mermaid
 flowchart LR
-    A["1. A4 Kâğıt Yazdır\n(6 soru + 3 kademeli güven)"] --> B["2. Klavyeyle Hızlı Giriş\n(A3, B1, C2 — fare yok)"]
+    A["1. A4 Kâğıt + Optik Form\n(6 soru + 3 kademeli güven)"] --> B["2. OMR Tarama veya Klavye\n(Kamera / Fotoğraf / A3, B1)"]
     B --> C["3. Öğretmen Karar Paneli\n(Öncelikli Karar + Isı Haritası)"]
     C --> D["4. Transfer Tekrar Kâğıdı\n(+2 gün sonrası, 3 yeni bağlam)"]
 ```
@@ -40,6 +40,7 @@ flowchart LR
 | 🔒 **Sıfır KVKK Riski** | Öğrenci adı, soyadı veya e-postası asla tutulmaz; veritabanı şeması dâhil her yerde yalnızca `student_no` (yoklama numarası) kullanılır. |
 | 🧮 **%100 Deterministik Çekirdek** | Puanlama, yanılgı eşleştirme, kör nokta oranı, öncelik skoru ve tekrar seçimi tamamen saf TypeScript fonksiyonlarıyla yapılır. |
 | 🖨️ **Hafif A4 PDF Stratejisi** | Ağır PDF kütüphaneleri yerine doğrudan tarayıcıdan yüksek kontrastlı çıktı veren `@media print` A4 CSS şablonu. |
+| 📷 **Tarayıcı İçi OMR** | A4 kâğıdın altındaki 4 köşe hizalamalı optik form; fotoğraf yükleme veya kameradan %100 deterministik homografi ile okunur (görüntü sunucuya gitmez). |
 | ✨ **Opsiyonel AI Yardımcı** | Yalnızca öğretmenin onayına sunulan alternatif etkinlik/ek soru taslağı üretir. `GEMINI_API_KEY` yoksa çökmeden doğrulanmış Türkçe şablon (*fallback*) döner. |
 
 ---
@@ -173,6 +174,7 @@ npm run seed -- --reset  # Veritabanını sıfırla ve demo sınıfını yeniden
 | `tests/entryParser.test.ts` | `A3`/`b1` ayrıştırma, çoklu yapıştırma, klavye gezinmesi, ızgara doğrulama | 12 |
 | `tests/api.test.ts` | Tüm REST uç noktaları, doğrulama hataları, demo akışı | 15 |
 | `tests/ai.test.ts` | Anahtarsız fallback, HTTP/ağ hatası fallback, geçerli/geçersiz AI JSON | 6 |
+| `tests/omr.test.ts` | 4 köşe hizalama, perspektif/döndürme, loş ışık, boş/çift işaret OMR okuma | 6 |
 
 ---
 
