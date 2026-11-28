@@ -1,60 +1,43 @@
-# Kör Nokta — Google Cloud Run (Serverless) Dağıtım Rehberi
+# Kör Nokta — Render Dağıtım Rehberi
 
-Bu rehber, **Kör Nokta** uygulamasını (React/Vite arayüz + Express API + yerleşik SQLite + Hafif RAG) tek bir konteyner olarak **Google Cloud Run** üzerinde canlıya almak için gereken adımları içerir.
+Bu rehber, **Kör Nokta** uygulamasını (React/Vite arayüz + Express API + yerleşik SQLite + Hafif RAG) tek bir Docker konteyneri olarak **Render** üzerinde canlıya alma ve yönetme adımlarını özetler.
 
-> **Ön koşul:** Bilgisayarınızda [Google Cloud CLI (`gcloud`)](https://cloud.google.com/sdk/docs/install) kurulu olmalıdır.
-
----
-
-## 1. Google Cloud Oturumu ve Proje Seçimi
-
-```bash
-gcloud auth login
-gcloud config set project <PROJE_ID>
-```
+- **Canlı Adres:** https://kor-nokta.onrender.com
+- **Sağlık Kontrolü:** https://kor-nokta.onrender.com/api/health
 
 ---
 
-## 2. Gerekli Google Cloud API'lerini Etkinleştirme
+## 1. Yapılandırma Dosyaları
 
-Cloud Build üzerinden doğrudan kaynaktan konteyner derlemek ve Cloud Run'da yayınlamak için ilgili servisleri açın:
-
-```bash
-gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
-```
+- **`Dockerfile`:** Multi-stage `node:24-slim` imajı ile frontend (`dist/`) ve backend (`dist-server/`) derlenir; üretim aşamasında yalnızca `omit=dev` bağımlılıklarıyla hafif konteyner çalışır.
+- **`render.yaml`:** Render Blueprint tanımı (`runtime: docker`, `plan: free`, `region: frankfurt`, `healthCheckPath: /api/health`).
+- **`.dockerignore`:** `node_modules`, `.env`, yerel `.db` dosyaları ve test klasörlerini imaj dışında tutar.
 
 ---
 
-## 3. Tek Komutla Cloud Run'a Yükleme (Deploy)
+## 2. Sıfırdan Blueprint ile Kurulum
 
-Proje kök dizinindeyken aşağıdaki komutu çalıştırın (`<GEMINI_API_ANAHTARINIZ>` yerine kendi Gemini API anahtarınızı yazın):
-
-```bash
-gcloud run deploy kor-nokta \
-  --source . \
-  --region europe-west1 \
-  --allow-unauthenticated \
-  --memory 1Gi \
-  --set-env-vars "NODE_ENV=production,GEMINI_API_KEY=<GEMINI_API_ANAHTARINIZ>"
-```
-
-### Önemli Notlar
-- **Dinamik Port & Host:** Sunucu Cloud Run tarafından enjekte edilen `PORT` (varsayılan `8080`) ve `0.0.0.0` üzerinde otomatik dinler.
-- **Serverless SQLite (`/tmp/kor-nokta.db`):** `NODE_ENV=production` ortamında `DB_PATH` verilmezse yazılabilir `/tmp/kor-nokta.db` kullanılır. Her cold start sırasında tüm tablolar (`ai_cache` ve `knowledge_chunks` dâhil), **6-A Demo Sınıfı** ve **RAG Bilgi Tabanı** otomatik olarak seed edilir.
-- **Opsiyonel Değişkenler:** Yedek olarak OpenAI kullanmak isterseniz `--set-env-vars` içine `OPENAI_API_KEY=...` ekleyebilir veya kalıcı bir birim bağlarsanız `DB_PATH=/mnt/data/kor-nokta.db` tanımlayabilirsiniz.
+1. [Render Blueprint](https://dashboard.render.com/blueprint/new?repo=https://github.com/MuhammetFurkanErdem/Blindspot) sayfasını açın ve GitHub hesabınızla giriş yapın.
+2. `MuhammetFurkanErdem/Blindspot` deposunu seçin (`render.yaml` otomatik okunur).
+3. Ortam değişkenleri bölümünde **`GEMINI_API_KEY`** değerini girin *(opsiyonel: yedek sağlayıcı için `OPENAI_API_KEY` de eklenebilir)*.
+4. **Deploy Blueprint** butonuna tıklayın; Render `Dockerfile` üzerinden derleyip yaklaşık 1 dakikada canlıya alır.
 
 ---
 
-## 4. Canlıya Alındıktan Sonra Doğrulama
+## 3. Çalışma Zamanı Notları
 
-Deploy tamamlandığında `gcloud` çıktısında servis URL'si (`https://kor-nokta-xxxx-ew.a.run.app`) verilir. Aşağıdaki 2 adresi kontrol edin:
+- **Dinamik Port & Host:** Sunucu Render'ın atadığı `PORT` değişkeni üzerinde `0.0.0.0` adresinden dinler; `/api/*` dışındaki tüm `GET` isteklerini SPA olarak `dist/index.html` dosyasına yönlendirir.
+- **Geçici SQLite (`/tmp/kor-nokta.db`):** `NODE_ENV=production` ortamında özel `DB_PATH` tanımlanmazsa yazılabilir `/tmp/kor-nokta.db` kullanılır. Her başlangıçta (cold start) tüm tablolar (`ai_cache` ve `knowledge_chunks` dâhil), **6-A Demo Sınıfı** ve **RAG Bilgi Tabanı (9 parça)** otomatik olarak yüklenir.
+- **Otomatik Güncelleme:** `main` dalına her `git push` yapıldığında Render yeni sürümü otomatik olarak derleyip yayınlar.
+- **Uyku Modu (Free Plan):** Ücretsiz planda 15 dakika trafik olmadığında servis uyku moduna geçer; ilk istekte uyanması ~20–30 saniye sürebilir.
 
-1. **Sağlık Kontrolü (Health Check):**
-   - `https://<SERVIS_URL>/api/health`
-   - Beklenen yanıt (`200 OK`):
-     ```json
-     { "ok": true, "status": "ok", "timestamp": "2026-11-29T00:00:00.000Z" }
-     ```
-2. **Ana Sayfa (SPA Arayüz):**
-   - `https://<SERVIS_URL>/`
-   - Kör Nokta arayüzü yüklenmeli ve hazır **6-A (Demo Sınıfı)** quizi listede görünmelidir.
+---
+
+## 4. Canlı Doğrulama Adresleri
+
+1. **Sağlık Kontrolü:** `https://kor-nokta.onrender.com/api/health`
+   ```json
+   { "ok": true, "status": "ok", "timestamp": "2026-11-28T22:47:49.031Z" }
+   ```
+2. **Ana Sayfa:** `https://kor-nokta.onrender.com/`
+   - Kör Nokta arayüzü yüklenmeli ve hazır **6-A (Demo Sınıfı)** listede görünmelidir.

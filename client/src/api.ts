@@ -3,6 +3,7 @@ import type { AnalyticsReport } from '../../shared/analysis.js';
 import type { Confidence, Item, Misconception, Objective, OptionLabel, ResponseRecord, Ticket } from '../../shared/types.js';
 import type { SuggestKind, SuggestResult } from '../../server/ai.js';
 import type { GenerateObjectiveResult, ObjectiveDraft } from '../../server/objectiveGenerator.js';
+import type { ScanSheetResult } from '../../server/sheetScanner.js';
 
 export interface ObjectiveSummary extends Objective {
   misconceptionCount: number;
@@ -83,6 +84,17 @@ export const api = {
   getRetest: (id: number) => req<RetestPayload>(`/api/tickets/${id}/retest`),
   suggestAi: (body: { ticketId: number; misconceptionId: string; kind: SuggestKind }) =>
     req<SuggestResult>('/api/ai/suggest', { method: 'POST', body: JSON.stringify(body) }),
+  scanSheet: (body: {
+    imageBase64: string;
+    mimeType?: string;
+    itemCount: number;
+    studentCount?: number;
+  }) =>
+    req<ScanSheetResult>('/api/ai/scan-sheet', {
+      method: 'POST',
+      body: JSON.stringify(body),
+      timeoutMs: 30000,
+    }),
   extractText: (body: { filename: string; contentBase64: string }) =>
     req<{ text: string; chars: number; indexedChunks?: number }>('/api/ai/extract-text', {
       method: 'POST',

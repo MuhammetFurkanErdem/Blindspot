@@ -5,6 +5,7 @@ import { seed } from '../server/seed/index.js';
 import { createApp } from '../server/app.js';
 import { OBJECTIVE } from '../server/seed/fractions.js';
 import type { SuggestFn } from '../server/ai.js';
+import type { ScanSheetFn } from '../server/sheetScanner.js';
 import {
   FALLBACK_PRESSURE_DRAFT,
   type GenerateObjectiveFn,
@@ -13,7 +14,7 @@ import {
 
 const FIXED_NOW = new Date('2026-11-28T09:00:00.000Z');
 
-function setup(opts: { suggest?: SuggestFn; generateObjective?: GenerateObjectiveFn } = {}) {
+function setup(opts: { suggest?: SuggestFn; generateObjective?: GenerateObjectiveFn; scanSheet?: ScanSheetFn } = {}) {
   const db: DB = openDb(':memory:');
   seed(db, { withDemoTicket: false });
   const app = createApp({ db, now: () => FIXED_NOW, ...opts });
@@ -542,5 +543,60 @@ describe('API: SHA-256 AI Önbellekleme & Maarif Modeli skill_tag Akışı', () 
       if (prevG !== undefined) process.env.GEMINI_API_KEY = prevG;
       if (prevO !== undefined) process.env.OPENAI_API_KEY = prevO;
     }
+  });
+});
+
+describe('API: Anında Optik Kâğıt Tarama (/api/ai/scan-sheet)', () => {
+  it('geçersiz girdiyi 400 ile reddeder; geçerli görseli tarayıp okunan satırı döner', async () => {
+    const fakeScan: ScanSheetFn = async (input) => ({
+      source: 'ai',
+      provider: 'gemini',
+      model: 'mock-vision',
+      sheetDetected: true,
+      studentNo: 12,
+      studentNoUncertain: false,
+      answers: Array.from({ length: input.itemCount }, (_, i) => ({
+        question: i + 1,
+        option: 'A',
+        confidence: 3,
+        uncertain: false,
+      })),
+      warnings: [],
+    });
+    const ctx = setup({ scanSheet: fakeScan });
+
+    const badEmpty = await request(ctx.app).post('/api/ai/scan-sheet').send({});
+    expect(badEmpty.status).toBe(400);
+
+    const badMime = await request(ctx.app)
+      .post('/api/ai/scan-sheet')
+      .send({ imageBase64: 'abc', mimeType: 'application/pdf', itemCount: 6 });
+    expect(badMime.status).toBe(400);
+
+    const ok = await request(ctx.app)
+      .post('/api/ai/scan-sheet')
+      .send({ imageBase64: '/9j/4AAQ', mimeType: 'image/jpeg', itemCount: 6, studentCount: 30 });
+    expect(ok.status).toBe(200);
+    expect(ok.body.source).toBe('ai');
+    expect(ok.body.studentNo).toBe(12);
+    expect(ok.body.answers).toHaveLength(6);
+  });
+
+  it('AI tarama hatasında 503 ve Türkçe hata mesajı döner', async () => {
+    const failScan: ScanSheetFn = async () => ({
+      source: 'error',
+      sheetDetected: false,
+      studentNo: null,
+      studentNoUncertain: true,
+      answers: [],
+      warnings: ['Servis meşgul'],
+      error: 'Servis meşgul',
+    });
+    const ctx = setup({ scanSheet: failScan });
+    const res = await request(ctx.app)
+      .post('/api/ai/scan-sheet')
+      .send({ imageBase64: '/9j/4AAQ', itemCount: 6 });
+    expect(res.status).toBe(503);
+    expect(res.body.error).toBe('Servis meşgul');
   });
 });

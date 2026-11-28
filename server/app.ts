@@ -6,6 +6,7 @@ import { validateResponseBatch, validateTicketInput } from './validation.js';
 import { buildDemoResponses } from './seed/demoClass.js';
 import { suggest as defaultSuggest, type SuggestFn } from './ai.js';
 import { indexDocument } from './rag.js';
+import { scanSheetWithAi as defaultScanSheet, type ScanSheetFn } from './sheetScanner.js';
 import {
   computeObjectiveCacheKey,
   extractTextFromUpload,
@@ -20,6 +21,7 @@ export interface AppDeps {
   now?: () => Date;
   suggest?: SuggestFn;
   generateObjective?: GenerateObjectiveFn;
+  scanSheet?: ScanSheetFn;
 }
 
 class HttpError extends Error {
@@ -36,6 +38,7 @@ export function createApp({
   now = () => new Date(),
   suggest = defaultSuggest,
   generateObjective = defaultGenerateObjective,
+  scanSheet = defaultScanSheet,
 }: AppDeps) {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
@@ -308,6 +311,47 @@ export function createApp({
       });
       const stat = report.misconceptions.find((x) => x.id === m.id)!;
       res.json(await suggest({ kind, objective, misconception: m, stat }));
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // ——— Anında Optik Kâğıt Tarama (Gemini Vision API, sıfır KVKK/disk kaydı) ———
+  api.post('/ai/scan-sheet', async (req, res, next) => {
+    try {
+      const b = req.body ?? {};
+      const imageBase64 = typeof (b.imageBase64 ?? b.image_base64) === 'string'
+        ? String(b.imageBase64 ?? b.image_base64).trim()
+        : '';
+      const rawMime = typeof (b.mimeType ?? b.mime_type) === 'string'
+        ? String(b.mimeType ?? b.mime_type).trim().toLowerCase()
+        : 'image/jpeg';
+      const itemCount = Number(b.itemCount ?? b.item_count ?? 6);
+      const studentCount = Number(b.studentCount ?? b.student_count ?? 60);
+
+      if (!imageBase64) throw new HttpError(400, 'Tarama için görsel verisi (imageBase64) zorunludur.');
+      if (!['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(rawMime)) {
+        throw new HttpError(400, 'Yalnızca JPEG, PNG veya WEBP görselleri taranabilir.');
+      }
+      if (!Number.isInteger(itemCount) || itemCount < 1 || itemCount > 12) {
+        throw new HttpError(400, 'Soru sayısı 1–12 arası tam sayı olmalı.');
+      }
+      if (!Number.isInteger(studentCount) || studentCount < 1 || studentCount > 99) {
+        throw new HttpError(400, 'Öğrenci sayısı 1–99 arası tam sayı olmalı.');
+      }
+
+      const result = await scanSheet({
+        imageBase64,
+        mimeType: rawMime === 'image/jpg' ? 'image/jpeg' : rawMime,
+        itemCount,
+        studentCount,
+      });
+
+      if (result.source === 'error') {
+        res.status(503).json({ error: result.error ?? 'AI tarama servisine ulaşılamadı.', ...result });
+        return;
+      }
+      res.json(result);
     } catch (e) {
       next(e);
     }
