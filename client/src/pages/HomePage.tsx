@@ -138,9 +138,21 @@ export function HomePage({ navigate }: Props) {
             <button
               type="button"
               onClick={() => navigate('#/objectives/new')}
-              className="btn-glass btn-sm"
+              className="btn-tinted btn-sm shrink-0"
             >
-              + Kendi Konunu Ekle (yapay zekâ ile)
+              <svg
+                viewBox="0 0 24 24"
+                className="h-3.5 w-3.5 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              <span>Yeni Kazanım</span>
             </button>
           </div>
 
