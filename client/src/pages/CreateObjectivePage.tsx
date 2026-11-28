@@ -11,27 +11,6 @@ interface Props {
   navigate: (hash: string) => void;
 }
 
-const DEMO_CHIPS = [
-  {
-    label: '8. Sınıf Fen — Basınç',
-    subject: 'Fen Bilimleri',
-    grade: 8,
-    code: 'F.8.3.1',
-    classLabel: '8-A',
-    objectiveText:
-      'Katı basıncını etkileyen değişkenleri (kuvvet, yüzey alanı) ve sıvı basıncını etkileyen değişkenleri (derinlik, yoğunluk) deneyerek analiz eder ve günlük yaşamdan örnekler verir.',
-  },
-  {
-    label: '7. Sınıf Matematik — Oran ve Orantı',
-    subject: 'Matematik',
-    grade: 7,
-    code: 'M.7.1.4',
-    classLabel: '7-B',
-    objectiveText:
-      'İki çokluğun oranını belirler, doğru ve ters orantıyı ayırt eder, parça-parça ve parça-bütün oranlarını kullanarak gerçek yaşam problemlerini çözer.',
-  },
-];
-
 const MIS_BADGE: Record<string, string> = {
   M1: 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-500/30',
   M2: 'bg-amber-100 text-amber-900 border-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-500/30',
@@ -55,9 +34,9 @@ function fileToBase64(file: File): Promise<string> {
 
 export function CreateObjectivePage({ navigate }: Props) {
   // Adım 1: Girdi formu
-  const [subject, setSubject] = useState('Fen Bilimleri');
+  const [subject, setSubject] = useState('');
   const [grade, setGrade] = useState(8);
-  const [code, setCode] = useState('F.8.3.1');
+  const [code, setCode] = useState('');
   const [objectiveText, setObjectiveText] = useState('');
   const [attachment, setAttachment] = useState<{
     name: string;
@@ -78,15 +57,6 @@ export function CreateObjectivePage({ navigate }: Props) {
   const [studentCount, setStudentCount] = useState(30);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  function applyChip(chip: (typeof DEMO_CHIPS)[number]) {
-    setSubject(chip.subject);
-    setGrade(chip.grade);
-    setCode(chip.code);
-    setObjectiveText(chip.objectiveText);
-    setClassLabel(chip.classLabel);
-    setError(null);
-  }
 
   async function handleFileUpload(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -237,7 +207,7 @@ export function CreateObjectivePage({ navigate }: Props) {
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {draft
               ? 'Kavram yanılgılarını, şıkları ve yanılgı etiketlerini inceleyip düzenleyin; onayladığınızda doğrudan A4 kâğıdı hazırlanır.'
-              : 'Kazanım metnini girin veya PDF/TXT yükleyin; kavram yanılgısı etiketli soru taslağı üretilsin.'}
+              : 'Kazanım metnini girin veya PDF, fotoğraf, DOCX ya da TXT yükleyin; kavram yanılgısı etiketli soru taslağı üretilsin.'}
           </p>
         </div>
 
@@ -303,22 +273,7 @@ export function CreateObjectivePage({ navigate }: Props) {
       {/* ADIM 1: KAZANIM GİRİŞİ */}
       {!draft && (
         <section className="rounded-2xl border border-black/5 bg-white p-6 shadow-xs dark:border-white/10 dark:bg-[#111827]">
-          {/* Hızlı demo örnek chip'leri */}
-          <div className="flex flex-wrap items-center gap-2 border-b border-black/5 pb-4 dark:border-white/10">
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Hızlı örnek doldur:</span>
-            {DEMO_CHIPS.map((chip) => (
-              <button
-                key={chip.label}
-                type="button"
-                onClick={() => applyChip(chip)}
-                className="rounded-full border border-black/10 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
-
-          <form onSubmit={handleGenerate} className="mt-5 space-y-4">
+          <form onSubmit={handleGenerate} className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
                 <label htmlFor="subject" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -509,20 +464,20 @@ export function CreateObjectivePage({ navigate }: Props) {
             </div>
           </section>
 
-          {/* Bölüm 1: Kavram Yanılgıları & 5 dk Müdahale Kartları */}
+          {/* Bölüm 1: Kavram Yanılgıları (yalnızca ad ve açıklama — 5 dk müdahale kartları Karar Panelinde görünür) */}
           <section className="space-y-3">
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              1. Tespit Edilen Kavram Yanılgıları & 5 dk Müdahale Kartları ({draft.misconceptions.length})
+              1. Tespit Edilen Kavram Yanılgıları
             </h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-3">
               {draft.misconceptions.map((m, idx) => (
                 <div
                   key={m.code}
-                  className="rounded-2xl border border-black/5 bg-white p-4 shadow-xs dark:border-white/10 dark:bg-[#111827]"
+                  className="rounded-2xl border border-black/5 bg-white p-4 shadow-xs sm:p-5 dark:border-white/10 dark:bg-[#111827]"
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     <span
-                      className={`rounded-md border px-2 py-0.5 font-mono text-xs font-bold ${MIS_BADGE[m.code] ?? MIS_BADGE.M1}`}
+                      className={`shrink-0 rounded-md border px-2.5 py-1 font-mono text-xs font-bold ${MIS_BADGE[m.code] ?? MIS_BADGE.M1}`}
                     >
                       {m.code}
                     </span>
@@ -530,31 +485,15 @@ export function CreateObjectivePage({ navigate }: Props) {
                       type="text"
                       value={m.label}
                       onChange={(e) => updateMisconception(idx, { label: e.target.value })}
-                      className="flex-1 rounded-lg border border-black/10 bg-transparent px-2 py-1 text-sm font-semibold text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/10 dark:text-white"
+                      className="min-w-0 flex-1 rounded-lg border border-black/10 bg-transparent px-3 py-1.5 text-sm font-semibold text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/10 dark:text-white"
                     />
                   </div>
                   <textarea
                     rows={2}
                     value={m.description}
                     onChange={(e) => updateMisconception(idx, { description: e.target.value })}
-                    className="mt-2 w-full rounded-lg border border-black/10 bg-slate-50/70 px-2.5 py-1.5 text-xs text-slate-700 focus:border-slate-900 focus:outline-none dark:border-white/10 dark:bg-slate-900/70 dark:text-slate-300"
+                    className="mt-2.5 w-full rounded-lg border border-black/10 bg-slate-50/70 px-3 py-2 text-sm leading-relaxed text-slate-700 focus:border-slate-900 focus:outline-none dark:border-white/10 dark:bg-slate-900/70 dark:text-slate-300"
                   />
-                  <div className="mt-3 rounded-xl border border-black/5 bg-slate-50 p-3 text-xs dark:border-white/10 dark:bg-slate-900/60">
-                    <div className="flex items-center justify-between gap-2">
-                      <input
-                        type="text"
-                        value={m.interventionTitle}
-                        onChange={(e) => updateMisconception(idx, { interventionTitle: e.target.value })}
-                        className="flex-1 rounded border border-transparent bg-transparent font-semibold text-slate-900 focus:border-black/15 focus:bg-white focus:px-1.5 focus:outline-none dark:text-white dark:focus:bg-slate-800"
-                      />
-                      <span className="shrink-0 font-mono text-[11px] text-slate-500">{m.interventionMinutes} dk</span>
-                    </div>
-                    <ol className="mt-2 list-decimal space-y-1 pl-4 text-[11px] text-slate-600 dark:text-slate-400">
-                      {m.interventionSteps.map((st, sIdx) => (
-                        <li key={sIdx}>{st}</li>
-                      ))}
-                    </ol>
-                  </div>
                 </div>
               ))}
             </div>
@@ -562,8 +501,8 @@ export function CreateObjectivePage({ navigate }: Props) {
 
           {/* Bölüm 2: Ana Tanılama Soruları ve Transfer Soruları */}
           {([
-            ['diagnosticItems', `2. Ana Tanılama Soruları (${draft.diagnosticItems.length})`],
-            ['transferItems', `3. Transfer / Tekrar Soruları (${draft.transferItems.length})`],
+            ['diagnosticItems', '2. Ana Tanılama Soruları'],
+            ['transferItems', '3. Transfer / Tekrar Soruları'],
           ] as const).map(([listKey, heading]) => (
             <section key={listKey} className="space-y-3">
               <h2 className="text-base font-bold text-slate-900 dark:text-white">{heading}</h2>
