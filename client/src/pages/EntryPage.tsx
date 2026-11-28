@@ -256,23 +256,75 @@ export function EntryPage({ ticketId, navigate }: Props) {
     }
   }
 
-  function applyOmrRows(scanned: ScannedStudentRow[]) {
-    setGrid((prev) => {
-      const next = [...prev];
-      for (const s of scanned) {
-        const rIdx = s.studentNo - 1;
-        if (rIdx < 0 || rIdx >= next.length) continue;
-        const rowCopy = [...next[rIdx]];
-        s.codes.forEach((code, cIdx) => {
-          if (cIdx < rowCopy.length) rowCopy[cIdx] = code;
-        });
-        next[rIdx] = rowCopy;
+  async function applyOmrRows(scanned: ScannedStudentRow[]) {
+    if (!data) return;
+    setError(null);
+    setNotice(null);
+
+    const nextGrid = grid.map((row) => [...row]);
+    let appliedCells = 0;
+    const appliedNums: number[] = [];
+    let firstUpdatedRowIdx: number | null = null;
+
+    for (const s of scanned) {
+      const rIdx = s.studentNo - 1;
+      if (rIdx < 0 || rIdx >= nextGrid.length) continue;
+      let studentFilled = 0;
+      s.codes.forEach((rawCode, cIdx) => {
+        const clean = rawCode.trim().toLocaleUpperCase('tr-TR');
+        if (clean && cIdx < nextGrid[rIdx].length) {
+          nextGrid[rIdx][cIdx] = clean;
+          studentFilled++;
+          appliedCells++;
+        }
+      });
+      if (studentFilled > 0) {
+        if (!appliedNums.includes(s.studentNo)) appliedNums.push(s.studentNo);
+        if (firstUpdatedRowIdx === null) firstUpdatedRowIdx = rIdx;
       }
-      return next;
-    });
+    }
+
     setOmrOpen(false);
-    const nums = scanned.map((s) => `#${s.studentNo}`).join(', ');
-    setNotice(`OMR taraması tamamlandı: ${scanned.length} öğrenci (${nums}) ızgaraya aktarıldı. Kaydetmeyi unutmayın.`);
+
+    if (appliedCells === 0) {
+      setError('Taranan kâğıtlarda tabloya aktarılacak işaretli cevap bulunamadı. Tekrar tarayın veya yanıtları elle girin.');
+      return;
+    }
+
+    setGrid(nextGrid);
+
+    if (firstUpdatedRowIdx !== null) {
+      const targetRow = firstUpdatedRowIdx;
+      requestAnimationFrame(() => {
+        const el = inputRefs.current[targetRow]?.[0];
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    }
+
+    const nums = appliedNums.map((n) => `#${n}`).join(', ');
+    const itemIds = data.items.map((i) => i.id);
+    const { responses, invalid } = gridToResponses(nextGrid, itemIds);
+
+    if (invalid === 0 && responses.length > 0) {
+      setSaving(true);
+      try {
+        await api.saveResponses(ticketId, responses, true);
+        setNotice(
+          `Tarama aktarıldı ve kaydedildi: ${appliedNums.length} öğrenci (${nums} · ${appliedCells} yanıt) tabloya eklendi.`
+        );
+      } catch (err) {
+        setNotice(
+          `Tarama tabloya eklendi (${nums} · ${appliedCells} yanıt), ancak otomatik kayıt yapılamadı — Kaydet'e basın.`
+        );
+        setError(err instanceof Error ? err.message : 'Otomatik kayıt başarısız.');
+      } finally {
+        setSaving(false);
+      }
+    } else {
+      setNotice(
+        `Tarama tabloya eklendi: ${appliedNums.length} öğrenci (${nums} · ${appliedCells} hücre). Eksik/sarı hücreleri tamamlayıp Kaydet'e basın.`
+      );
+    }
   }
 
   async function loadDemoClass() {

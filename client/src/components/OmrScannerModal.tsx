@@ -670,17 +670,38 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
 
   function commitAll() {
     const valid: ScannedStudentRow[] = [];
+    let emptyAnswerSheets = 0;
+    let missingNoSheets = 0;
+
     for (const s of scans) {
       if (s.status !== 'done') continue;
       const n = Number(s.studentNo);
-      if (Number.isInteger(n) && n >= 1 && n <= studentCount) {
-        valid.push({ studentNo: n, codes: s.codes });
+      const hasValidNo = s.studentNo.trim() !== '' && Number.isInteger(n) && n >= 1 && n <= studentCount;
+      const filledAnswers = s.codes.filter((c) => c.trim() !== '').length;
+      if (!hasValidNo) {
+        missingNoSheets++;
+        continue;
       }
+      if (filledAnswers === 0) {
+        emptyAnswerSheets++;
+        continue;
+      }
+      valid.push({ studentNo: n, codes: s.codes.map((c) => c.trim().toLocaleUpperCase('tr-TR')) });
     }
+
     if (valid.length === 0) {
-      setCameraError(`Aktarılacak geçerli Yoklama No (1–${studentCount}) bulunamadı.`);
+      if (emptyAnswerSheets > 0) {
+        setCameraError(
+          `Taranan kâğıttan hiç cevap okunamadı (0/${itemCount}). "Gemini AI ile Tekrar Oku" diyebilir veya yanıtları kutucuklara elle yazabilirsiniz.`
+        );
+      } else if (missingNoSheets > 0) {
+        setCameraError(`Aktarılacak geçerli Yoklama No (1–${studentCount}) bulunamadı.`);
+      } else {
+        setCameraError(`Aktarılacak hazır kâğıt bulunamadı.`);
+      }
       return;
     }
+
     stopCamera();
     onApply(valid);
   }
@@ -858,7 +879,8 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
               <div className="flex flex-wrap items-center gap-1.5">
                 {scans.map((s, idx) => {
                   const isDup = s.status === 'done' && s.studentNo.trim() !== '' && duplicateNumbers.has(s.studentNo.trim());
-                  const hasWarn = s.warnings.length > 0 || s.uncertainCols.some(Boolean) || isDup;
+                  const filledCount = s.codes.filter((c) => c.trim() !== '').length;
+                  const hasWarn = s.warnings.length > 0 || s.uncertainCols.some(Boolean) || isDup || (s.status === 'done' && filledCount === 0);
                   return (
                     <div
                       key={s.id}
@@ -877,7 +899,9 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
                           <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
                         )}
                         <span>
-                          {s.status === 'scanning' ? 'Okunuyor…' : s.studentNo ? `#${s.studentNo}` : 'No?'} · {s.label}
+                          {s.status === 'scanning'
+                            ? 'Okunuyor…'
+                            : `${s.studentNo ? `#${s.studentNo}` : 'No?'} · ${filledCount}/${itemCount}`}
                         </span>
                       </button>
                       <button
@@ -935,11 +959,12 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
                             Okunan Yoklama No (1–{studentCount})
                           </label>
                           <input
-                            type="number"
-                            min={1}
-                            max={studentCount}
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={2}
+                            placeholder="Örn. 5"
                             value={active.studentNo}
-                            onChange={(e) => updateActive({ studentNo: e.target.value })}
+                            onChange={(e) => updateActive({ studentNo: e.target.value.replace(/\D+/g, '') })}
                             className="mt-1 w-28 rounded-lg border border-black/15 bg-white px-2.5 py-1.5 font-mono text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/15 dark:bg-slate-800 dark:text-white"
                           />
                           {active.studentNo.trim() && duplicateNumbers.has(active.studentNo.trim()) && (
@@ -950,8 +975,17 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
                         </div>
 
                         <div>
-                          <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                            Okunan Yanıtlar (Düzenlenebilir)
+                          <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-300">
+                            <span>Okunan Yanıtlar (Düzenlenebilir)</span>
+                            <span
+                              className={`font-mono text-[11px] ${
+                                active.codes.some((c) => c.trim() !== '')
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-amber-600 dark:text-amber-400'
+                              }`}
+                            >
+                              {active.codes.filter((c) => c.trim() !== '').length}/{itemCount} okundu
+                            </span>
                           </div>
                           <div className="mt-1.5 grid grid-cols-3 gap-2">
                             {active.codes.map((code, qIdx) => {

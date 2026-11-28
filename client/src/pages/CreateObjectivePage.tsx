@@ -39,10 +39,12 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+const onlyDigits = (v: string) => v.replace(/\D+/g, '');
+
 export function CreateObjectivePage({ navigate }: Props) {
   // Adım 1: Girdi formu
   const [subject, setSubject] = useState('');
-  const [grade, setGrade] = useState(8);
+  const [grade, setGrade] = useState('');
   const [code, setCode] = useState('');
   const [objectiveText, setObjectiveText] = useState('');
   const [attachment, setAttachment] = useState<{
@@ -51,8 +53,8 @@ export function CreateObjectivePage({ navigate }: Props) {
     sizeBytes: number;
     base64: string;
   } | null>(null);
-  const [questionCount, setQuestionCount] = useState(6);
-  const [retestCount, setRetestCount] = useState(3);
+  const [questionCount, setQuestionCount] = useState('');
+  const [retestCount, setRetestCount] = useState('');
   const [maarifMode, setMaarifMode] = useState(true);
   const [extracting, setExtracting] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -63,7 +65,7 @@ export function CreateObjectivePage({ navigate }: Props) {
   const [showRagSources, setShowRagSources] = useState(false);
   const [fallbackPending, setFallbackPending] = useState<GenerateObjectiveResult | null>(null);
   const [classLabel, setClassLabel] = useState('8-A');
-  const [studentCount, setStudentCount] = useState(30);
+  const [studentCount, setStudentCount] = useState('30');
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -116,24 +118,31 @@ export function CreateObjectivePage({ navigate }: Props) {
   }
 
   async function runGenerate(forceRefresh = false) {
+    const parsedGrade = Number(grade);
+    if (!grade.trim() || !Number.isInteger(parsedGrade) || parsedGrade < 1 || parsedGrade > 12) {
+      setError('Lütfen 1 ile 12 arasında geçerli bir sınıf düzeyi girin.');
+      return;
+    }
     if (!objectiveText.trim() && !attachment) {
       setError('Kazanım metni yazın veya bir kaynak dosyası (PDF, fotoğraf, DOCX) ekleyin.');
       return;
     }
+    const parsedQ = questionCount.trim() ? Math.max(1, Math.min(6, Number(questionCount))) : 6;
+    const parsedR = retestCount.trim() ? Math.max(1, Math.min(3, Number(retestCount))) : 3;
     setError(null);
     setFallbackPending(null);
     setGenerating(true);
     try {
       const res = await api.generateObjective({
         subject: subject.trim(),
-        grade: Number(grade),
+        grade: parsedGrade,
         code: code.trim() || undefined,
         objective_text: objectiveText.trim() || undefined,
         attachment_base64: attachment?.base64,
         attachment_mime_type: attachment?.mimeType,
         attachment_filename: attachment?.name,
-        question_count: questionCount,
-        retest_count: retestCount,
+        question_count: parsedQ,
+        retest_count: parsedR,
         maarif_mode: maarifMode,
         force_refresh: forceRefresh,
       });
@@ -192,13 +201,18 @@ export function CreateObjectivePage({ navigate }: Props) {
 
   async function handleConfirm() {
     if (!draft) return;
+    const parsedStudents = studentCount.trim() ? Number(studentCount) : 30;
+    if (!Number.isInteger(parsedStudents) || parsedStudents < 1 || parsedStudents > 60) {
+      setError('Öğrenci sayısı 1 ile 60 arasında olmalıdır.');
+      return;
+    }
     setError(null);
     setConfirming(true);
     try {
       const res = await api.confirmObjective({
         draft,
         classLabel: classLabel.trim() || `${draft.grade}-A`,
-        studentCount: Number(studentCount),
+        studentCount: parsedStudents,
       });
       if (res.ticket) navigate(`#/tickets/${res.ticket.id}/print`);
       else navigate('#/');
@@ -321,12 +335,13 @@ export function CreateObjectivePage({ navigate }: Props) {
                 </label>
                 <input
                   id="grade"
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   required
-                  min={1}
-                  max={12}
+                  maxLength={2}
                   value={grade}
-                  onChange={(e) => setGrade(Number(e.target.value))}
+                  onChange={(e) => setGrade(onlyDigits(e.target.value))}
+                  placeholder="Örn. 8"
                   className="ios-input mt-1.5"
                 />
               </div>
@@ -399,19 +414,20 @@ export function CreateObjectivePage({ navigate }: Props) {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4 sm:max-w-xs">
+            <div className="grid grid-cols-2 gap-4 sm:max-w-sm">
               <div>
                 <label htmlFor="qCount" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                   Ana Soru Sayısı
                 </label>
                 <input
                   id="qCount"
-                  type="number"
-                  min={1}
-                  max={6}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={1}
                   value={questionCount}
-                  onChange={(e) => setQuestionCount(Number(e.target.value))}
-                  className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                  onChange={(e) => setQuestionCount(onlyDigits(e.target.value))}
+                  placeholder="6 (varsayılan)"
+                  className="ios-input mt-1.5"
                 />
               </div>
               <div>
@@ -420,12 +436,13 @@ export function CreateObjectivePage({ navigate }: Props) {
                 </label>
                 <input
                   id="rCount"
-                  type="number"
-                  min={1}
-                  max={3}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={1}
                   value={retestCount}
-                  onChange={(e) => setRetestCount(Number(e.target.value))}
-                  className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/15 dark:bg-slate-900 dark:text-white"
+                  onChange={(e) => setRetestCount(onlyDigits(e.target.value))}
+                  placeholder="3 (varsayılan)"
+                  className="ios-input mt-1.5"
                 />
               </div>
             </div>
@@ -779,12 +796,13 @@ export function CreateObjectivePage({ navigate }: Props) {
                   className="w-24 rounded-lg border border-black/10 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:border-white/15 dark:bg-slate-800 dark:text-white"
                 />
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   aria-label="Öğrenci Sayısı"
-                  min={1}
-                  max={60}
+                  maxLength={2}
                   value={studentCount}
-                  onChange={(e) => setStudentCount(Number(e.target.value))}
+                  onChange={(e) => setStudentCount(onlyDigits(e.target.value))}
+                  placeholder="30"
                   className="w-20 rounded-lg border border-black/10 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 dark:border-white/15 dark:bg-slate-800 dark:text-white"
                 />
                 <button

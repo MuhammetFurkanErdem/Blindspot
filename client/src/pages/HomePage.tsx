@@ -13,7 +13,7 @@ export function HomePage({ navigate }: Props) {
   const [tickets, setTickets] = useState<TicketListItem[]>([]);
   const [objectiveId, setObjectiveId] = useState('');
   const [classLabel, setClassLabel] = useState('6-B');
-  const [studentCount, setStudentCount] = useState(30);
+  const [studentCount, setStudentCount] = useState('30');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [openingDemo, setOpeningDemo] = useState(false);
@@ -43,13 +43,18 @@ export function HomePage({ navigate }: Props) {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    const parsedCount = Number(studentCount);
+    if (!studentCount.trim() || !Number.isInteger(parsedCount) || parsedCount < 1 || parsedCount > 60) {
+      setError('Öğrenci sayısı 1 ile 60 arasında olmalıdır.');
+      return;
+    }
     setError(null);
     setSubmitting(true);
     try {
       const ticket = await api.createTicket({
         objectiveId,
         classLabel: classLabel.trim(),
-        studentCount: Number(studentCount),
+        studentCount: parsedCount,
       });
       navigate(`#/tickets/${ticket.id}/print`);
     } catch (err) {
@@ -209,12 +214,13 @@ export function HomePage({ navigate }: Props) {
                 </label>
                 <input
                   id="studentCount"
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   required
-                  min={1}
-                  max={60}
+                  maxLength={2}
                   value={studentCount}
-                  onChange={(e) => setStudentCount(Number(e.target.value))}
+                  onChange={(e) => setStudentCount(e.target.value.replace(/\D+/g, ''))}
+                  placeholder="Örn. 30"
                   className="ios-input mt-1.5"
                 />
                 <p className="mt-1.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
