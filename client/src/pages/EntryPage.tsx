@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from 'react';
 import { api, type TicketDetail } from '../api.js';
 import { OmrScannerModal, type ScannedStudentRow } from '../components/OmrScannerModal.js';
 import {
@@ -18,6 +27,88 @@ interface Props {
   navigate: (hash: string) => void;
 }
 
+interface EntryRowProps {
+  rowIndex: number;
+  row: string[];
+  cols: number;
+  registerInput: (r: number, c: number, el: HTMLInputElement | null) => void;
+  onCellChange: (r: number, c: number, raw: string) => void;
+  onCellKeyDown: (e: KeyboardEvent<HTMLInputElement>, r: number, c: number) => void;
+  onCellPaste: (e: ClipboardEvent<HTMLInputElement>, r: number, c: number) => void;
+}
+
+/**
+ * Memoize edilmiş öğrenci satırı: 30×6 (180 hücre) ızgarada yazarken
+ * yalnızca değişen satır yeniden render edilir.
+ */
+const EntryRow = memo(function EntryRow({
+  rowIndex,
+  row,
+  cols,
+  registerInput,
+  onCellChange,
+  onCellKeyDown,
+  onCellPaste,
+}: EntryRowProps) {
+  const parsed = row.map(parseCell);
+  const okCount = parsed.filter((p) => p.kind === 'ok').length;
+  const hasBad = parsed.some((p) => p.kind === 'error' || p.kind === 'partial');
+
+  return (
+    <tr className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+      <td className="sticky left-0 z-10 border-r border-black/5 bg-white px-3 py-1.5 font-mono font-semibold text-slate-700 dark:border-white/10 dark:bg-[#111827] dark:text-slate-200">
+        #{rowIndex + 1}
+      </td>
+      {row.map((val, c) => {
+        const p = parsed[c];
+        const cls =
+          p.kind === 'ok'
+            ? 'border-emerald-400/70 bg-emerald-50/50 text-slate-900 dark:border-emerald-500/40 dark:bg-emerald-950/30 dark:text-emerald-100'
+            : p.kind === 'partial'
+              ? 'border-amber-400 bg-amber-50 text-amber-950 dark:border-amber-500/60 dark:bg-amber-950/40 dark:text-amber-200'
+              : p.kind === 'error'
+                ? 'border-rose-500 bg-rose-50 text-rose-950 dark:border-rose-500/70 dark:bg-rose-950/40 dark:text-rose-200'
+                : 'border-slate-200 bg-white text-slate-900 dark:border-white/10 dark:bg-slate-900/70 dark:text-slate-100';
+        const title =
+          p.kind === 'error'
+            ? p.message
+            : p.kind === 'partial'
+              ? 'Güven düzeyi girin (1, 2 veya 3)'
+              : 'Örn. A3';
+        return (
+          <td key={c} className="px-1.5 py-1 text-center">
+            <input
+              ref={(el) => registerInput(rowIndex, c, el)}
+              type="text"
+              inputMode="text"
+              maxLength={3}
+              value={val}
+              title={title}
+              aria-label={`Öğrenci ${rowIndex + 1}, Soru ${c + 1}`}
+              placeholder="—"
+              onChange={(e) => onCellChange(rowIndex, c, e.target.value)}
+              onKeyDown={(e) => onCellKeyDown(e, rowIndex, c)}
+              onPaste={(e) => onCellPaste(e, rowIndex, c)}
+              className={`w-14 rounded-md border px-2 py-1 text-center font-mono text-sm font-semibold uppercase transition-colors focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 sm:w-16 dark:focus:border-white/60 dark:focus:ring-white/15 ${cls}`}
+            />
+          </td>
+        );
+      })}
+      <td className="px-3 py-1.5 text-right font-mono text-[11px] whitespace-nowrap">
+        {hasBad ? (
+          <span className="font-semibold text-rose-600 dark:text-rose-400">Hata</span>
+        ) : okCount === cols ? (
+          <span className="font-semibold text-emerald-700 dark:text-emerald-400">Tamam</span>
+        ) : (
+          <span className="text-slate-400 dark:text-slate-500">
+            {okCount}/{cols}
+          </span>
+        )}
+      </td>
+    </tr>
+  );
+});
+
 export function EntryPage({ ticketId, navigate }: Props) {
   const [data, setData] = useState<TicketDetail | null>(null);
   const [grid, setGrid] = useState<string[][]>([]);
@@ -27,88 +118,113 @@ export function EntryPage({ ticketId, navigate }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inputRefs = useRef<(HTMLInputElement | null)[][]>([]);
+  const dimsRef = useRef({ rows: 0, cols: 0 });
 
   useEffect(() => {
+    let cancelled = false;
+    setError(null);
+    setNotice(null);
     api
       .getTicket(ticketId)
       .then((d) => {
+        if (cancelled) return;
         setData(d);
-        setGrid(
-          responsesToGrid(
-            d.responses,
-            d.ticket.studentCount,
-            d.items.map((i) => i.id)
-          )
+        const initial = responsesToGrid(
+          d.responses,
+          d.ticket.studentCount,
+          d.items.map((i) => i.id)
         );
+        dimsRef.current = { rows: initial.length, cols: d.items.length };
+        setGrid(initial);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : 'Bilet yüklenemedi.'));
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Bilet yüklenemedi.');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [ticketId]);
 
   const summary = useMemo(() => summarizeGrid(grid), [grid]);
   const rows = grid.length;
   const cols = data?.items.length ?? 0;
 
-  function focusCell(r: number, c: number) {
+  const registerInput = useCallback((r: number, c: number, el: HTMLInputElement | null) => {
+    if (!inputRefs.current[r]) inputRefs.current[r] = [];
+    inputRefs.current[r][c] = el;
+  }, []);
+
+  const focusCell = useCallback((r: number, c: number) => {
     const el = inputRefs.current[r]?.[c];
     if (el) {
       el.focus();
       el.select();
     }
-  }
+  }, []);
 
-  function updateCell(r: number, c: number, raw: string) {
-    setNotice(null);
-    const parsed = parseCell(raw);
-    const display = parsed.kind === 'ok' ? formatCell(parsed.option, parsed.confidence) : raw.toLocaleUpperCase('tr-TR');
-    setGrid((prev) => {
-      const next = prev.map((row, idx) => (idx === r ? [...row] : row));
-      next[r][c] = display;
-      return next;
-    });
-    // Geçerli 2 karakterli kod girildiğinde otomatik sonraki hücreye geç
-    if (parsed.kind === 'ok') {
-      const [nr, nc] = moveCell(r, c, rows, cols, 'next');
-      if (nr !== r || nc !== c) focusCell(nr, nc);
-    }
-  }
+  const handleCellChange = useCallback(
+    (r: number, c: number, raw: string) => {
+      setNotice(null);
+      const parsed = parseCell(raw);
+      const display = parsed.kind === 'ok' ? formatCell(parsed.option, parsed.confidence) : raw.toLocaleUpperCase('tr-TR');
+      setGrid((prev) => {
+        if (prev[r]?.[c] === display) return prev;
+        const next = [...prev];
+        const nextRow = [...prev[r]];
+        nextRow[c] = display;
+        next[r] = nextRow;
+        return next;
+      });
+      if (parsed.kind === 'ok') {
+        const { rows: rCount, cols: cCount } = dimsRef.current;
+        const [nr, nc] = moveCell(r, c, rCount, cCount, 'next');
+        if (nr !== r || nc !== c) focusCell(nr, nc);
+      }
+    },
+    [focusCell]
+  );
 
-  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>, r: number, c: number) {
-    let nav: NavKey | null = null;
-    if (e.key === 'Enter') nav = e.shiftKey ? 'prev' : 'next';
-    else if (e.key === 'Tab') nav = e.shiftKey ? 'prev' : 'next';
-    else if (e.key === 'ArrowUp') nav = 'up';
-    else if (e.key === 'ArrowDown') nav = 'down';
-    else if (e.key === 'ArrowLeft') nav = 'left';
-    else if (e.key === 'ArrowRight') nav = 'right';
-    else if (e.key === 'Backspace' && grid[r][c] === '') nav = 'prev';
+  const handleCellKeyDown = useCallback(
+    (e: KeyboardEvent<HTMLInputElement>, r: number, c: number) => {
+      let nav: NavKey | null = null;
+      if (e.key === 'Enter' || e.key === 'Tab') nav = e.shiftKey ? 'prev' : 'next';
+      else if (e.key === 'ArrowUp') nav = 'up';
+      else if (e.key === 'ArrowDown') nav = 'down';
+      else if (e.key === 'ArrowLeft') nav = 'left';
+      else if (e.key === 'ArrowRight') nav = 'right';
+      else if (e.key === 'Backspace' && e.currentTarget.value === '') nav = 'prev';
 
-    if (nav) {
-      e.preventDefault();
-      const [nr, nc] = moveCell(r, c, rows, cols, nav);
-      focusCell(nr, nc);
-    }
-  }
+      if (nav) {
+        e.preventDefault();
+        const { rows: rCount, cols: cCount } = dimsRef.current;
+        const [nr, nc] = moveCell(r, c, rCount, cCount, nav);
+        focusCell(nr, nc);
+      }
+    },
+    [focusCell]
+  );
 
-  function handlePaste(e: ClipboardEvent<HTMLInputElement>, r: number, c: number) {
+  const handleCellPaste = useCallback((e: ClipboardEvent<HTMLInputElement>, r: number, c: number) => {
     const text = e.clipboardData.getData('text');
     if (!isMultiPaste(text)) return;
     e.preventDefault();
     const tokens = parseRow(text);
+    const { rows: rCount, cols: cCount } = dimsRef.current;
     setGrid((prev) => {
       const next = prev.map((row) => [...row]);
       let rr = r;
       let cc = c;
       for (const tok of tokens) {
-        if (rr >= rows) break;
+        if (rr >= rCount) break;
         next[rr][cc] = tok.kind === 'ok' ? formatCell(tok.option, tok.confidence) : tok.kind === 'empty' ? '' : '?';
-        const [nr, nc] = moveCell(rr, cc, rows, cols, 'next');
+        const [nr, nc] = moveCell(rr, cc, rCount, cCount, 'next');
         if (nr === rr && nc === cc) break;
         rr = nr;
         cc = nc;
       }
       return next;
     });
-  }
+  }, []);
 
   async function save(goToDashboard: boolean) {
     if (!data) return;
@@ -141,13 +257,15 @@ export function EntryPage({ ticketId, navigate }: Props) {
 
   function applyOmrRows(scanned: ScannedStudentRow[]) {
     setGrid((prev) => {
-      const next = prev.map((row) => [...row]);
+      const next = [...prev];
       for (const s of scanned) {
         const rIdx = s.studentNo - 1;
         if (rIdx < 0 || rIdx >= next.length) continue;
+        const rowCopy = [...next[rIdx]];
         s.codes.forEach((code, cIdx) => {
-          if (cIdx < next[rIdx].length) next[rIdx][cIdx] = code;
+          if (cIdx < rowCopy.length) rowCopy[cIdx] = code;
         });
+        next[rIdx] = rowCopy;
       }
       return next;
     });
@@ -178,9 +296,15 @@ export function EntryPage({ ticketId, navigate }: Props) {
   }
 
   if (error && !data) {
-    return <div className="mx-auto max-w-3xl rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</div>;
+    return (
+      <div className="mx-auto max-w-3xl rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200">
+        {error}
+      </div>
+    );
   }
-  if (!data) return <div className="py-12 text-center text-sm text-slate-500">Veri giriş ekranı hazırlanıyor...</div>;
+  if (!data) {
+    return <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">Veri giriş ekranı hazırlanıyor...</div>;
+  }
 
   const totalCells = rows * cols;
   const pct = totalCells ? Math.round((summary.filled / totalCells) * 100) : 0;
@@ -188,18 +312,27 @@ export function EntryPage({ ticketId, navigate }: Props) {
 
   return (
     <div className="space-y-4">
-      {/* Üst kontrol ve kısayol rehberi */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      {/* Üst kontrol ve kısayol rehberi (buğulu cam) */}
+      <section className="rounded-2xl border border-black/5 bg-white/80 p-5 shadow-xs backdrop-blur-md dark:border-white/10 dark:bg-slate-900/75">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-lg font-bold text-slate-900">
+          <div className="min-w-0">
+            <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
               {data.ticket.classLabel} — Hızlı Veri Girişi
             </h1>
-            <p className="mt-0.5 text-xs text-slate-600">
-              Fare kullanmadan klavyeden <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-semibold">A3</kbd>,{' '}
-              <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-semibold">B1</kbd>,{' '}
-              <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-semibold">C2</kbd> yazın — otomatik sonraki hücreye geçer.
-              <span className="ml-1 text-slate-400">(1: Emin değilim, 2: Kısmen, 3: Eminim · Boş: cevap yok)</span>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              Klavyeden{' '}
+              <kbd className="rounded border border-black/10 bg-slate-100 px-1.5 py-0.5 font-mono font-semibold text-slate-800 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200">
+                A3
+              </kbd>
+              ,{' '}
+              <kbd className="rounded border border-black/10 bg-slate-100 px-1.5 py-0.5 font-mono font-semibold text-slate-800 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200">
+                B1
+              </kbd>
+              ,{' '}
+              <kbd className="rounded border border-black/10 bg-slate-100 px-1.5 py-0.5 font-mono font-semibold text-slate-800 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200">
+                C2
+              </kbd>{' '}
+              yazın — otomatik sonraki hücreye geçer. (1: Emin değilim, 2: Kısmen, 3: Eminim)
             </p>
           </div>
 
@@ -208,23 +341,27 @@ export function EntryPage({ ticketId, navigate }: Props) {
               type="button"
               onClick={() => setOmrOpen(true)}
               disabled={saving}
-              className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-50 dark:bg-emerald-600 dark:hover:bg-emerald-500"
             >
-              📷 Optik Form Tara (OMR)
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
+                <rect x="7" y="7" width="10" height="10" rx="1" />
+              </svg>
+              Optik Form Tara (OMR)
             </button>
             <button
               type="button"
               onClick={loadDemoClass}
               disabled={loadingDemo || saving}
-              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+              className="rounded-lg border border-black/10 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
-              {loadingDemo ? 'Yükleniyor...' : '⚡ Demo Sınıfını Yükle'}
+              {loadingDemo ? 'Yükleniyor...' : 'Demo Sınıfını Yükle'}
             </button>
             <button
               type="button"
               onClick={() => save(false)}
               disabled={saving || invalidTotal > 0}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+              className="rounded-lg border border-black/10 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               Kaydet
             </button>
@@ -232,7 +369,7 @@ export function EntryPage({ ticketId, navigate }: Props) {
               type="button"
               onClick={() => save(true)}
               disabled={saving || invalidTotal > 0}
-              className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
             >
               {saving ? 'Kaydediliyor...' : 'Kaydet ve Karar Paneline Geç →'}
             </button>
@@ -241,16 +378,19 @@ export function EntryPage({ ticketId, navigate }: Props) {
 
         {/* İlerleme ve durum özeti */}
         <div className="mt-4 flex flex-wrap items-center gap-4 text-xs">
-          <div className="flex min-w-[200px] flex-1 items-center gap-2">
-            <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
-              <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${pct}%` }} />
+          <div className="flex min-w-[180px] flex-1 items-center gap-2.5">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+              <div
+                className="h-full rounded-full bg-slate-900 transition-all dark:bg-white"
+                style={{ width: `${pct}%` }}
+              />
             </div>
-            <span className="font-semibold text-slate-700">
+            <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
               {summary.filled}/{totalCells} ({pct}%)
             </span>
           </div>
-          <span className="text-slate-600">
-            Tamamlanan öğrenci: <strong>{summary.completeStudents}/{rows}</strong>
+          <span className="text-slate-600 dark:text-slate-400">
+            Tamamlanan öğrenci: <strong className="text-slate-900 dark:text-white">{summary.completeStudents}/{rows}</strong>
           </span>
           {invalidTotal > 0 && (
             <button
@@ -259,7 +399,7 @@ export function EntryPage({ ticketId, navigate }: Props) {
                 const first = summary.errorCells[0];
                 if (first) focusCell(first[0], first[1]);
               }}
-              className="rounded-full bg-rose-100 px-2.5 py-0.5 font-semibold text-rose-800 hover:bg-rose-200"
+              className="rounded-full bg-rose-100 px-2.5 py-0.5 font-semibold text-rose-800 hover:bg-rose-200 dark:bg-rose-950/60 dark:text-rose-200"
             >
               {invalidTotal} hatalı/eksik hücreye git →
             </button>
@@ -267,97 +407,51 @@ export function EntryPage({ ticketId, navigate }: Props) {
         </div>
 
         {notice && (
-          <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+          <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-200">
             {notice}
           </div>
         )}
         {error && (
-          <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
+          <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200">
             {error}
           </div>
         )}
       </section>
 
-      {/* Izgara tablosu */}
-      <section className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <table className="w-full border-collapse text-left text-xs">
+      {/* Izgara tablosu — mobilde yatay kaydırılabilir, Yoklama No sola sabit */}
+      <section className="overflow-x-auto rounded-2xl border border-black/5 bg-white shadow-xs dark:border-white/10 dark:bg-[#111827]">
+        <table className="w-full min-w-[520px] border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50 text-slate-700">
-              <th className="sticky left-0 z-10 w-24 bg-slate-50 px-3 py-2.5 font-semibold">Yoklama No</th>
+            <tr className="border-b border-black/5 bg-slate-50/90 text-slate-700 dark:border-white/10 dark:bg-slate-900/90 dark:text-slate-300">
+              <th className="sticky left-0 z-10 w-24 border-r border-black/5 bg-slate-50 px-3 py-2.5 font-semibold dark:border-white/10 dark:bg-slate-900">
+                Yoklama No
+              </th>
               {data.items.map((item, idx) => (
                 <th key={item.id} className="px-2 py-2.5 text-center font-semibold" title={item.stem}>
                   <div>S{idx + 1}</div>
-                  <div className="text-[10px] font-normal text-slate-500">{item.context}</div>
+                  <div className="text-[10px] font-normal text-slate-500 dark:text-slate-400">{item.context}</div>
                 </th>
               ))}
               <th className="w-20 px-3 py-2.5 text-right font-semibold">Durum</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {grid.map((row, r) => {
-              const rowParsed = row.map(parseCell);
-              const rowOk = rowParsed.filter((p) => p.kind === 'ok').length;
-              const rowBad = rowParsed.some((p) => p.kind === 'error' || p.kind === 'partial');
-              return (
-                <tr key={r} className="hover:bg-slate-50/70">
-                  <td className="sticky left-0 z-10 bg-white px-3 py-1.5 font-mono font-semibold text-slate-700">
-                    #{r + 1}
-                  </td>
-                  {row.map((val, c) => {
-                    const p = rowParsed[c];
-                    const cls =
-                      p.kind === 'ok'
-                        ? 'border-emerald-300 bg-emerald-50/40 text-slate-900'
-                        : p.kind === 'partial'
-                          ? 'border-amber-400 bg-amber-50 text-amber-900'
-                          : p.kind === 'error'
-                            ? 'border-rose-500 bg-rose-50 text-rose-900'
-                            : 'border-slate-200 bg-white text-slate-900';
-                    const title =
-                      p.kind === 'error'
-                        ? p.message
-                        : p.kind === 'partial'
-                          ? 'Güven düzeyi girin (1, 2 veya 3)'
-                          : 'Örn. A3';
-                    return (
-                      <td key={c} className="px-1.5 py-1 text-center">
-                        <input
-                          ref={(el) => {
-                            if (!inputRefs.current[r]) inputRefs.current[r] = [];
-                            inputRefs.current[r][c] = el;
-                          }}
-                          type="text"
-                          inputMode="text"
-                          maxLength={3}
-                          value={val}
-                          title={title}
-                          aria-label={`Öğrenci ${r + 1}, Soru ${c + 1}`}
-                          placeholder="—"
-                          onChange={(e) => updateCell(r, c, e.target.value)}
-                          onKeyDown={(e) => handleKeyDown(e, r, c)}
-                          onPaste={(e) => handlePaste(e, r, c)}
-                          className={`w-16 rounded-md border px-2 py-1 text-center font-mono text-sm font-semibold uppercase focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200 ${cls}`}
-                        />
-                      </td>
-                    );
-                  })}
-                  <td className="px-3 py-1.5 text-right font-mono text-[11px]">
-                    {rowBad ? (
-                      <span className="font-semibold text-rose-600">Hata</span>
-                    ) : rowOk === cols ? (
-                      <span className="font-semibold text-emerald-700">Tamam</span>
-                    ) : (
-                      <span className="text-slate-400">
-                        {rowOk}/{cols}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
+          <tbody className="divide-y divide-black/5 dark:divide-white/5">
+            {grid.map((row, r) => (
+              <EntryRow
+                key={r}
+                rowIndex={r}
+                row={row}
+                cols={cols}
+                registerInput={registerInput}
+                onCellChange={handleCellChange}
+                onCellKeyDown={handleCellKeyDown}
+                onCellPaste={handleCellPaste}
+              />
+            ))}
           </tbody>
         </table>
       </section>
+
       {omrOpen && (
         <OmrScannerModal
           itemCount={cols}

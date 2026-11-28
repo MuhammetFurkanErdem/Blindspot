@@ -7,31 +7,29 @@ interface Props {
 }
 
 /**
- * Yazdırılabilir Optik Cevap Formu (OMR).
- * Koordinatlar shared/omrSpec.ts ile birebir aynıdır; tarayıcı OMR motoru
- * 4 köşedeki siyah hizalama karelerini okuyarak her baloncuğu deterministik olarak çözer.
+ * Kompakt, tek çerçeveli Yazdırılabilir Optik Cevap Formu (OMR).
+ * Koyu modda dahi her zaman beyaz zemin / siyah mürekkep görünümünde kalır.
  */
 export function OpticalForm({ items, showAnswerKey = false }: Props) {
   const layout = buildOmrLayout(items.length);
   const halfF = layout.fiducialSize / 2;
 
   return (
-    <section className="print-question mt-4 rounded-lg border border-slate-400 bg-white p-2">
-      <div className="mb-1 flex items-center justify-between px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
-        <span>Optik Cevap Formu (OMR) — Baloncukların içini koyu kalemle doldurunuz</span>
-        <span>Güven: 1 Emin değilim · 2 Kısmen · 3 Eminim</span>
+    <section className="print-question mt-3.5 overflow-hidden rounded-md border border-slate-400 bg-white">
+      <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-2.5 py-1 text-[9px] font-semibold tracking-wide text-slate-700">
+        <span className="uppercase">Optik Cevap Formu (OMR) — Baloncukları koyu kalemle taşmadan doldurunuz</span>
+        <span className="hidden sm:inline">Güven: 1 Emin değilim · 2 Kısmen · 3 Eminim</span>
       </div>
 
       <svg
         viewBox={`0 0 ${layout.width} ${layout.height}`}
-        className="block h-auto w-full"
+        className="block h-auto w-full bg-white"
         role="img"
         aria-label="Optik cevap formu"
       >
-        {/* Beyaz arka plan */}
         <rect x={0} y={0} width={layout.width} height={layout.height} fill="#ffffff" />
 
-        {/* 4 köşe hizalama karesi (fiducial) */}
+        {/* 4 köşe siyah hizalama karesi (fiducial) */}
         {(['tl', 'tr', 'bl', 'br'] as const).map((k) => {
           const p = layout.fiducials[k];
           return (
@@ -46,70 +44,56 @@ export function OpticalForm({ items, showAnswerKey = false }: Props) {
           );
         })}
 
-        {/* İç çerçeve (hizalama karelerinden uzak, temiz boşluklu) */}
-        <rect
-          x={44}
-          y={12}
-          width={layout.width - 88}
-          height={layout.height - 24}
-          rx={6}
-          fill="none"
-          stroke="#cbd5e1"
-          strokeWidth={1}
-        />
-
         {/* Bölüm ayırıcı: Yoklama No | Sorular */}
-        <line x1={250} y1={20} x2={250} y2={layout.height - 20} stroke="#94a3b8" strokeWidth={1} strokeDasharray="3 3" />
+        <line x1={230} y1={14} x2={230} y2={layout.height - 14} stroke="#cbd5e1" strokeWidth={1} strokeDasharray="3 3" />
 
-        {/* Sol Bölüm Başlığı: Yoklama No */}
-        <text x={60} y={34} fontSize={10} fontWeight="700" fill="#0f172a">
+        {/* Sol Bölüm: Yoklama No (yatay hizalı Onlar / Birler satır başlıkları) */}
+        <text x={38} y={28} fontSize={9} fontWeight="700" fill="#0f172a">
           YOKLAMA NO (01–60)
         </text>
-        <text x={60} y={53} fontSize={8.5} fontWeight="600" fill="#475569">
+        <text x={38} y={57} fontSize={8.5} fontWeight="600" fill="#475569">
           Onlar
         </text>
-        <text x={60} y={99} fontSize={8.5} fontWeight="600" fill="#475569">
+        <text x={38} y={89} fontSize={8.5} fontWeight="600" fill="#475569">
           Birler
         </text>
 
-        {/* Onlar basamağı (0–5) */}
         {layout.tens.map((b) => (
           <g key={b.id}>
-            <circle cx={b.x} cy={b.y} r={layout.bubbleRadius} fill="#ffffff" stroke="#1e293b" strokeWidth={1.3} />
-            <text x={b.x} y={b.y + 3.2} textAnchor="middle" fontSize={8.5} fontWeight="600" fill="#64748b">
+            <circle cx={b.x} cy={b.y} r={layout.bubbleRadius} fill="#ffffff" stroke="#1e293b" strokeWidth={1.2} />
+            <text x={b.x} y={b.y + 2.8} textAnchor="middle" fontSize={7.5} fontWeight="600" fill="#64748b">
               {b.label}
             </text>
           </g>
         ))}
 
-        {/* Birler basamağı (0–9) */}
         {layout.ones.map((b) => (
           <g key={b.id}>
-            <circle cx={b.x} cy={b.y} r={layout.bubbleRadius} fill="#ffffff" stroke="#1e293b" strokeWidth={1.3} />
-            <text x={b.x} y={b.y + 3.2} textAnchor="middle" fontSize={8.5} fontWeight="600" fill="#64748b">
+            <circle cx={b.x} cy={b.y} r={layout.bubbleRadius} fill="#ffffff" stroke="#1e293b" strokeWidth={1.2} />
+            <text x={b.x} y={b.y + 2.8} textAnchor="middle" fontSize={7.5} fontWeight="600" fill="#64748b">
               {b.label}
             </text>
           </g>
         ))}
 
-        {/* Sağ Bölüm Başlıkları: S1–S3 ve S4–S6 */}
-        {[272, ...(layout.questions.length > 3 ? [488] : [])].map((x0, colIdx) => (
+        {/* Sağ Bölüm Başlıkları */}
+        {[250, ...(layout.questions.length > 3 ? [474] : [])].map((x0, colIdx) => (
           <g key={colIdx}>
-            <text x={x0} y={34} fontSize={9.5} fontWeight="700" fill="#0f172a">
-              {colIdx === 0 ? 'SORULAR 1–3' : 'SORULAR 4–6'}
+            <text x={x0} y={28} fontSize={8.5} fontWeight="700" fill="#0f172a">
+              {colIdx === 0 ? 'S1–S3' : 'S4–S6'}
             </text>
-            <text x={x0 + 62} y={50} textAnchor="middle" fontSize={8.5} fontWeight="700" fill="#475569">
+            <text x={x0 + 55.5} y={28} textAnchor="middle" fontSize={8} fontWeight="700" fill="#475569">
               ŞIK (A–D)
             </text>
-            <text x={x0 + 154} y={50} textAnchor="middle" fontSize={8.5} fontWeight="700" fill="#475569">
+            <text x={x0 + 139} y={28} textAnchor="middle" fontSize={8} fontWeight="700" fill="#475569">
               GÜVEN (1–3)
             </text>
           </g>
         ))}
 
-        {/* 2 sütun arası ayırıcı */}
+        {/* 2 soru sütunu arası ince ayırıcı */}
         {layout.questions.length > 3 && (
-          <line x1={472} y1={24} x2={472} y2={layout.height - 22} stroke="#e2e8f0" strokeWidth={1} />
+          <line x1={454} y1={16} x2={454} y2={layout.height - 16} stroke="#e2e8f0" strokeWidth={1} />
         )}
 
         {/* Soru satırları */}
@@ -118,7 +102,7 @@ export function OpticalForm({ items, showAnswerKey = false }: Props) {
           const correctOpt = item?.options.find((o) => o.isCorrect)?.label;
           return (
             <g key={q.questionIndex}>
-              <text x={q.labelX} y={q.y + 3.5} fontSize={10} fontWeight="700" fill="#0f172a">
+              <text x={q.labelX} y={q.y + 3} fontSize={9} fontWeight="700" fill="#0f172a">
                 S{q.questionIndex + 1}
               </text>
 
@@ -132,13 +116,13 @@ export function OpticalForm({ items, showAnswerKey = false }: Props) {
                       r={layout.bubbleRadius}
                       fill={isKey ? '#10b981' : '#ffffff'}
                       stroke={isKey ? '#047857' : '#1e293b'}
-                      strokeWidth={1.3}
+                      strokeWidth={1.2}
                     />
                     <text
                       x={b.x}
-                      y={b.y + 3.2}
+                      y={b.y + 2.8}
                       textAnchor="middle"
-                      fontSize={8.5}
+                      fontSize={7.5}
                       fontWeight="600"
                       fill={isKey ? '#ffffff' : '#64748b'}
                     >
@@ -148,12 +132,12 @@ export function OpticalForm({ items, showAnswerKey = false }: Props) {
                 );
               })}
 
-              <line x1={q.dividerX} y1={q.y - 10} x2={q.dividerX} y2={q.y + 10} stroke="#cbd5e1" strokeWidth={1} />
+              <line x1={q.dividerX} y1={q.y - 8} x2={q.dividerX} y2={q.y + 8} stroke="#cbd5e1" strokeWidth={1} />
 
               {q.confidences.map((b) => (
                 <g key={b.id}>
-                  <circle cx={b.x} cy={b.y} r={layout.bubbleRadius} fill="#ffffff" stroke="#1e293b" strokeWidth={1.3} />
-                  <text x={b.x} y={b.y + 3.2} textAnchor="middle" fontSize={8.5} fontWeight="600" fill="#64748b">
+                  <circle cx={b.x} cy={b.y} r={layout.bubbleRadius} fill="#ffffff" stroke="#1e293b" strokeWidth={1.2} />
+                  <text x={b.x} y={b.y + 2.8} textAnchor="middle" fontSize={7.5} fontWeight="600" fill="#64748b">
                     {b.label}
                   </text>
                 </g>

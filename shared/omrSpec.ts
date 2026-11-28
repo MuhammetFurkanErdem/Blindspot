@@ -1,11 +1,11 @@
-// Optik Form (OMR) kanonik koordinat sistemi.
-// Hem A4 kağıdındaki SVG bileşeni hem de tarayıcı OMR çözücüsü birebir aynı koordinatları kullanır.
+// Optik Form (OMR) kompakt kanonik koordinat sistemi (~%30 dikey sıkıştırma).
+// Hem A4 kâğıdındaki SVG bileşeni hem de tarayıcı OMR çözücüsü birebir aynı koordinatları kullanır.
 import { OPTION_LABELS, type Confidence, type OptionLabel } from './types.js';
 
 export const OMR_WIDTH = 720;
-export const OMR_HEIGHT = 216;
-export const FIDUCIAL_SIZE = 20;
-export const BUBBLE_RADIUS = 8.5;
+export const OMR_HEIGHT = 152;
+export const FIDUCIAL_SIZE = 15;
+export const BUBBLE_RADIUS = 6.8;
 
 export interface Point {
   x: number;
@@ -21,10 +21,10 @@ export interface BubbleSpec {
 
 /** 4 köşe hizalama karesinin (fiducial) merkez koordinatları */
 export const FIDUCIALS: Record<'tl' | 'tr' | 'bl' | 'br', Point> = {
-  tl: { x: 22, y: 22 },
-  tr: { x: OMR_WIDTH - 22, y: 22 },
-  bl: { x: 22, y: OMR_HEIGHT - 22 },
-  br: { x: OMR_WIDTH - 22, y: OMR_HEIGHT - 22 },
+  tl: { x: 16, y: 16 },
+  tr: { x: OMR_WIDTH - 16, y: 16 },
+  bl: { x: 16, y: OMR_HEIGHT - 16 },
+  br: { x: OMR_WIDTH - 16, y: OMR_HEIGHT - 16 },
 };
 
 export interface QuestionBubbleRow {
@@ -47,30 +47,30 @@ export interface OmrLayout {
   questions: QuestionBubbleRow[];
 }
 
-/** Verilen soru sayısı (en fazla 6) için optik form yerleşimini üretir. */
+/** Verilen soru sayısı (en fazla 6) için kompakt optik form yerleşimini üretir. */
 export function buildOmrLayout(itemCount: number): OmrLayout {
   const count = Math.max(1, Math.min(6, itemCount));
 
-  // Sol blok: Yoklama No (01–60) — Onlar (0–5) ve Birler (0–9)
+  // Sol blok: Yoklama No (01–60) — Onlar ve Birler başlıkları satır başında (yatay hizalı)
   const tens: (BubbleSpec & { digit: number })[] = Array.from({ length: 6 }, (_, d) => ({
     id: `tens-${d}`,
-    x: 84 + d * 26,
-    y: 72,
+    x: 84 + d * 24,
+    y: 54,
     label: String(d),
     digit: d,
   }));
 
   const ones: (BubbleSpec & { digit: number })[] = Array.from({ length: 10 }, (_, d) => ({
     id: `ones-${d}`,
-    x: 84 + (d % 5) * 26,
-    y: d < 5 ? 118 : 158,
+    x: 84 + (d % 5) * 24,
+    y: d < 5 ? 86 : 116,
     label: String(d),
     digit: d,
   }));
 
-  // Sağ blok: Sorular (2 sütun × 3 satır)
-  const rowYs = [72, 118, 164];
-  const colX0s = [272, 488];
+  // Sağ blok: Sorular (2 sütun × 3 satır, kompakt aralık)
+  const rowYs = [54, 86, 118];
+  const colX0s = [250, 474];
   const questions: QuestionBubbleRow[] = Array.from({ length: count }, (_, idx) => {
     const col = idx < 3 ? 0 : 1;
     const row = idx % 3;
@@ -80,17 +80,17 @@ export function buildOmrLayout(itemCount: number): OmrLayout {
       questionIndex: idx,
       labelX: x0,
       y,
-      dividerX: x0 + 114,
+      dividerX: x0 + 102,
       options: OPTION_LABELS.map((opt, i) => ({
         id: `q${idx + 1}-opt-${opt}`,
-        x: x0 + 26 + i * 24,
+        x: x0 + 24 + i * 21,
         y,
         label: opt,
         option: opt,
       })),
       confidences: ([1, 2, 3] as Confidence[]).map((c, i) => ({
         id: `q${idx + 1}-conf-${c}`,
-        x: x0 + 130 + i * 24,
+        x: x0 + 118 + i * 21,
         y,
         label: String(c),
         confidence: c,

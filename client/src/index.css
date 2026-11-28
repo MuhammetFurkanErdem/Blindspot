@@ -1,6 +1,16 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
-/* A4 Yazdırma Şablonu — ağır PDF kütüphanesi olmadan tarayıcıdan temiz çıktı */
+/* Mobilde yatay kaydırılabilir nav çubuğu için gizli kaydırma çubuğu */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* A4 Yazdırma Şablonu — Koyu modda dahi her zaman beyaz zemin, siyah metin */
 @page {
   size: A4 portrait;
   margin: 10mm 12mm;
@@ -8,10 +18,11 @@
 
 @media print {
   html,
+  html.dark,
   body {
     background: #ffffff !important;
     color: #000000 !important;
-    font-size: 10.5pt;
+    font-size: 10pt;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -27,6 +38,8 @@
     padding: 0 !important;
     max-width: none !important;
     width: 100% !important;
+    background: #ffffff !important;
+    color: #000000 !important;
   }
 
   .print-question {
@@ -35,10 +48,11 @@
   }
 }
 
-/* Ekranda A4 önizleme çerçevesi */
+/* Ekranda A4 önizleme çerçevesi — tema ne olursa olsun her zaman kâğıt beyazı */
 .print-sheet {
   width: 100%;
   max-width: 210mm;
   margin-inline: auto;
   background: #ffffff;
+  color: #0f172a;
 }

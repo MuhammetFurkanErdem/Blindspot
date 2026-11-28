@@ -34,7 +34,7 @@ export function PrintableSheet({
     });
 
   return (
-    <article className="print-sheet rounded-xl border border-slate-300 p-6 shadow-sm sm:p-8">
+    <article className="print-sheet rounded-xl border border-slate-300 bg-white p-5 text-slate-950 shadow-sm sm:p-7 dark:border-slate-700">
       {/* Üst bilgi */}
       <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-900 pb-3">
         <div className="min-w-0 flex-1">
@@ -71,9 +71,9 @@ export function PrintableSheet({
       </div>
 
       {/* Sorular */}
-      <ol className="mt-4 space-y-3.5">
+      <ol className="mt-3 space-y-2.5">
         {items.map((item, idx) => (
-          <li key={item.id} className="print-question rounded-lg border border-slate-300 px-3.5 py-2.5">
+          <li key={item.id} className="print-question rounded-lg border border-slate-300 px-3 py-2">
             <div className="flex items-baseline justify-between gap-2">
               <p className="text-sm font-semibold leading-snug text-slate-950">
                 <span className="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">

@@ -12,12 +12,36 @@ type FilterKey = 'ALL' | 'URGENT' | ResponseState;
 type MapMode = 'misconception' | 'item';
 
 const CELL_STYLE: Record<MatrixCellState, { cls: string; short: string; label: string }> = {
-  WRONG_SURE: { cls: 'bg-rose-600 text-white font-bold', short: 'KN', label: 'Yanlış + Emin (Kör Nokta)' },
-  WRONG_UNSURE: { cls: 'bg-amber-300 text-amber-950 font-semibold', short: 'YE', label: 'Yanlış + Emin Değil' },
-  CORRECT_UNSURE: { cls: 'bg-emerald-200 text-emerald-950 font-semibold', short: 'DE', label: 'Doğru + Emin Değil' },
-  CORRECT_SURE: { cls: 'bg-emerald-700 text-white font-semibold', short: 'D+', label: 'Doğru + Emin' },
-  OTHER: { cls: 'bg-slate-200 text-slate-600', short: '·', label: 'Başka yanılgı' },
-  EMPTY: { cls: 'bg-slate-100 text-slate-400', short: '—', label: 'Yanıt yok' },
+  WRONG_SURE: {
+    cls: 'bg-rose-600 text-white font-bold dark:bg-rose-600/90',
+    short: 'KN',
+    label: 'Yanlış + Emin (Kör Nokta)',
+  },
+  WRONG_UNSURE: {
+    cls: 'bg-amber-300 text-amber-950 font-semibold dark:bg-amber-400/85 dark:text-slate-950',
+    short: 'YE',
+    label: 'Yanlış + Emin Değil',
+  },
+  CORRECT_UNSURE: {
+    cls: 'bg-emerald-200 text-emerald-950 font-semibold dark:bg-emerald-400/35 dark:text-emerald-100',
+    short: 'DE',
+    label: 'Doğru + Emin Değil',
+  },
+  CORRECT_SURE: {
+    cls: 'bg-emerald-700 text-white font-semibold dark:bg-emerald-600/90',
+    short: 'D+',
+    label: 'Doğru + Emin',
+  },
+  OTHER: {
+    cls: 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
+    short: '·',
+    label: 'Başka yanılgı',
+  },
+  EMPTY: {
+    cls: 'bg-slate-100 text-slate-400 dark:bg-slate-900 dark:text-slate-600',
+    short: '—',
+    label: 'Yanıt yok',
+  },
 };
 
 const pct = (x: number) => `%${Math.round(x * 100)}`;
@@ -29,18 +53,27 @@ export function DashboardPage({ ticketId, navigate }: Props) {
   const [mapMode, setMapMode] = useState<MapMode>('misconception');
   const [expandedMis, setExpandedMis] = useState<string | null>(null);
 
-  // Opsiyonel AI taslak durumu
   const [aiLoading, setAiLoading] = useState<SuggestKind | null>(null);
   const [aiResult, setAiResult] = useState<SuggestResult | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    setError(null);
     setAiResult(null);
     setAiError(null);
+    setFilter('ALL');
     api
       .getAnalytics(ticketId)
-      .then(setData)
-      .catch((e) => setError(e instanceof Error ? e.message : 'Analiz yüklenemedi.'));
+      .then((d) => {
+        if (!cancelled) setData(d);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Analiz yüklenemedi.');
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [ticketId]);
 
   const filteredStudents = useMemo(() => {
@@ -67,22 +100,28 @@ export function DashboardPage({ ticketId, navigate }: Props) {
   }
 
   if (error) {
-    return <div className="mx-auto max-w-3xl rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</div>;
+    return (
+      <div className="mx-auto max-w-3xl rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200">
+        {error}
+      </div>
+    );
   }
-  if (!data) return <div className="py-12 text-center text-sm text-slate-500">Analiz hesaplanıyor...</div>;
+  if (!data) {
+    return <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">Analiz hesaplanıyor...</div>;
+  }
 
   if (data.summary.answeredCount === 0) {
     return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-        <h1 className="text-lg font-bold text-slate-900">{data.ticket.classLabel} — Henüz yanıt girilmedi</h1>
-        <p className="mt-2 text-sm text-slate-600">
-          Karar panelini ve ısı haritasını görmek için öğrenci kâğıtlarını hızlı veri giriş ekranından girin veya demo
-          sınıfını yükleyin.
+      <div className="mx-auto max-w-xl rounded-2xl border border-black/5 bg-white p-8 text-center shadow-xs dark:border-white/10 dark:bg-[#111827]">
+        <h1 className="text-lg font-bold text-slate-900 dark:text-white">{data.ticket.classLabel} — Henüz yanıt girilmedi</h1>
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+          Karar panelini ve ısı haritasını görmek için öğrenci kâğıtlarını veri girişi ekranından girin, optik tarayın
+          veya demo sınıfını yükleyin.
         </p>
         <button
           type="button"
           onClick={() => navigate(`#/tickets/${ticketId}/enter`)}
-          className="mt-5 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+          className="mt-5 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
         >
           Veri Girişine Git →
         </button>
@@ -95,13 +134,13 @@ export function DashboardPage({ ticketId, navigate }: Props) {
 
   return (
     <div className="space-y-6">
-      {/* Başlık + Tekrar Kâğıdı CTA */}
+      {/* Başlık + Aksiyonlar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <div className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
             {data.objective.grade}. Sınıf {data.objective.subject} · {data.objective.code}
           </div>
-          <h1 className="text-xl font-bold text-slate-900">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
             {data.ticket.classLabel} — Öğretmen Karar Paneli
           </h1>
         </div>
@@ -109,85 +148,92 @@ export function DashboardPage({ ticketId, navigate }: Props) {
           <button
             type="button"
             onClick={() => navigate(`#/tickets/${ticketId}/enter`)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="rounded-lg border border-black/10 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             Yanıtları Düzenle
           </button>
           <button
             type="button"
             onClick={() => navigate(`#/tickets/${ticketId}/retest`)}
-            className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-slate-800"
+            className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
           >
             3 Soruluk Transfer Tekrar Kâğıdı (PDF) →
           </button>
         </div>
       </div>
 
-      {/* KPI Şeridi */}
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="text-xs text-slate-500">Katılım</div>
-          <div className="mt-1 text-2xl font-bold text-slate-900">{summary.studentCount}</div>
-          <div className="text-[11px] text-slate-500">{summary.answeredCount} toplam yanıt</div>
+      {/* 4 Özet Metrik Kartı — mobilde 2×2, masaüstünde 4×1 */}
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-2xl border border-black/5 bg-white p-4 shadow-xs dark:border-white/10 dark:bg-[#111827]">
+          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Katılım</div>
+          <div className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{summary.studentCount}</div>
+          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{summary.answeredCount} toplam yanıt</div>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="text-xs text-slate-500">Doğru Oranı</div>
-          <div className="mt-1 text-2xl font-bold text-emerald-700">{pct(summary.correctRate)}</div>
-          <div className="text-[11px] text-slate-500">
+
+        <div className="rounded-2xl border border-black/5 bg-white p-4 shadow-xs dark:border-white/10 dark:bg-[#111827]">
+          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Doğru Oranı</div>
+          <div className="mt-1 text-2xl font-bold tracking-tight text-emerald-700 dark:text-emerald-400">
+            {pct(summary.correctRate)}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
             {summary.stateCounts.CORRECT_SURE} emin · {summary.stateCounts.CORRECT_UNSURE} emin değil
           </div>
         </div>
-        <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-4 shadow-sm">
-          <div className="text-xs font-semibold text-rose-700">Kör Nokta Oranı</div>
-          <div className="mt-1 text-2xl font-bold text-rose-700">{pct(summary.blindSpotRate)}</div>
-          <div className="text-[11px] text-rose-700/80">{summary.stateCounts.WRONG_SURE} yüksek güvenli yanlış</div>
+
+        <div className="rounded-2xl border border-rose-200/80 bg-rose-50/70 p-4 shadow-xs dark:border-rose-500/30 dark:bg-rose-950/30">
+          <div className="text-xs font-semibold text-rose-700 dark:text-rose-300">Kör Nokta Oranı</div>
+          <div className="mt-1 text-2xl font-bold tracking-tight text-rose-700 dark:text-rose-400">
+            {pct(summary.blindSpotRate)}
+          </div>
+          <div className="mt-0.5 text-[11px] text-rose-800/80 dark:text-rose-200/80">
+            {summary.stateCounts.WRONG_SURE} emin yanlış / {summary.answeredCount} toplam yanıt
+          </div>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="text-xs text-slate-500">Acil Müdahale Grubu</div>
-          <div className="mt-1 text-2xl font-bold text-slate-900">{data.urgentGroup.length}</div>
-          <div className="text-[11px] text-slate-500">Baskın yanılgıda emin yanlış</div>
+
+        <div className="rounded-2xl border border-black/5 bg-white p-4 shadow-xs dark:border-white/10 dark:bg-[#111827]">
+          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Acil Müdahale Grubu</div>
+          <div className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{data.urgentGroup.length}</div>
+          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">Baskın yanılgıda emin yanlış</div>
         </div>
       </section>
 
       {/* Öncelikli Karar Kartı */}
       {dom ? (
-        <section className="rounded-2xl border-2 border-rose-500/80 bg-white p-6 shadow-sm">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-3 py-1 text-xs font-bold uppercase tracking-wide text-white">
-                Öncelikli Karar Kartı · Ertesi Dersin İlk 5 Dakikası
+        <section className="rounded-2xl border border-rose-300/90 bg-white p-5 shadow-xs sm:p-6 dark:border-rose-500/40 dark:bg-[#111827]">
+          <div>
+            <span className="inline-flex items-center rounded-full bg-rose-600 px-3 py-0.5 text-[11px] font-semibold tracking-wide text-white">
+              Öncelikli Karar Kartı · Ertesi Dersin İlk 5 Dakikası
+            </span>
+            <h2 className="mt-2.5 text-lg font-bold tracking-tight text-slate-950 sm:text-xl dark:text-white">
+              {dom.id}: {dom.title}
+            </h2>
+            <div className="mt-2.5 flex flex-wrap gap-2 text-xs">
+              <span className="rounded-lg border border-black/5 bg-slate-50 px-2.5 py-1 text-slate-700 dark:border-white/10 dark:bg-slate-800/70 dark:text-slate-200">
+                Etkilenen: <strong>{dom.affectedCount}/{summary.studentCount}</strong> ({pct(dom.prevalence)})
               </span>
-              <h2 className="mt-2.5 text-xl font-bold text-slate-950">
-                {dom.id}: {dom.title}
-              </h2>
-              <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-700">
-                <span className="rounded-lg bg-slate-100 px-2.5 py-1">
-                  Etkilenen: <strong>{dom.affectedCount}/{summary.studentCount}</strong> ({pct(dom.prevalence)})
-                </span>
-                <span className="rounded-lg bg-rose-100 px-2.5 py-1 text-rose-900">
-                  Yüksek güvenli yanlış: <strong>{dom.blindSpotCount} yanıt</strong> ({dom.blindSpotStudents.length} öğrenci)
-                </span>
-                <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-indigo-900">
-                  Öncelik Skoru: <strong>{dom.priorityScore.toFixed(2)}</strong> (yaygınlık × ort. güven {pct(dom.avgConfidence)})
-                </span>
-              </div>
+              <span className="rounded-lg border border-rose-200/80 bg-rose-50 px-2.5 py-1 text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200">
+                Yüksek güvenli yanlış: <strong>{dom.blindSpotCount} yanıt</strong> ({dom.blindSpotStudents.length} öğrenci)
+              </span>
+              <span className="rounded-lg border border-black/5 bg-slate-50 px-2.5 py-1 text-slate-700 dark:border-white/10 dark:bg-slate-800/70 dark:text-slate-200">
+                Öncelik Skoru: <strong>{dom.priorityScore.toFixed(2)}</strong> (yaygınlık × ort. güven {pct(dom.avgConfidence)})
+              </span>
             </div>
           </div>
 
           {/* 5 dakikalık somut etkinlik */}
-          <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <div className="mt-5 rounded-xl border border-black/5 bg-slate-50/80 p-4 dark:border-white/10 dark:bg-slate-900/70">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
                 5 Dakikalık Müdahale Kartı: {dom.interventionTitle}
               </h3>
-              <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+              <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold text-white dark:bg-white dark:text-slate-950">
                 {dom.interventionMinutes} dk
               </span>
             </div>
-            <ol className="mt-3 space-y-2 text-sm text-slate-800">
+            <ol className="mt-3 space-y-2 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
               {dom.interventionSteps.map((step, i) => (
                 <li key={i} className="flex gap-2.5">
-                  <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-slate-800">
+                  <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
                     {i + 1}
                   </span>
                   <span>{step}</span>
@@ -198,20 +244,25 @@ export function DashboardPage({ ticketId, navigate }: Props) {
 
           {/* Acil müdahale yoklama numaraları */}
           {data.urgentGroup.length > 0 && (
-            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-semibold text-rose-800">Önce kontrol edilecek yoklama numaraları:</span>
+            <div className="mt-4 flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="mr-1 font-semibold text-rose-800 dark:text-rose-300">
+                Önce kontrol edilecek yoklama numaraları:
+              </span>
               {data.urgentGroup.map((no) => (
-                <span key={no} className="rounded-md bg-rose-100 px-2 py-0.5 font-mono font-bold text-rose-900">
+                <span
+                  key={no}
+                  className="rounded-md bg-rose-100 px-2 py-0.5 font-mono font-semibold text-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
+                >
                   #{no}
                 </span>
               ))}
             </div>
           )}
 
-          {/* Opsiyonel AI yardımcı */}
-          <div className="mt-5 border-t border-slate-200 pt-4">
+          {/* Opsiyonel taslak üretici */}
+          <div className="mt-5 border-t border-black/5 pt-4 dark:border-white/10">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
                 Opsiyonel Yardımcı — öğretmenin onayına sunulacak taslak üretir:
               </span>
               <div className="flex flex-wrap gap-2">
@@ -219,59 +270,65 @@ export function DashboardPage({ ticketId, navigate }: Props) {
                   type="button"
                   disabled={aiLoading !== null}
                   onClick={() => requestAiDraft(dom.id, 'activity')}
-                  className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+                  className="rounded-lg border border-black/10 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                 >
-                  {aiLoading === 'activity' ? 'Üretiliyor...' : '✨ Alternatif 5 dk Etkinlik Taslağı'}
+                  {aiLoading === 'activity' ? 'Hazırlanıyor...' : 'Alternatif 5 dk Etkinlik Taslağı'}
                 </button>
                 <button
                   type="button"
                   disabled={aiLoading !== null}
                   onClick={() => requestAiDraft(dom.id, 'question')}
-                  className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+                  className="rounded-lg border border-black/10 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                 >
-                  {aiLoading === 'question' ? 'Üretiliyor...' : '✨ Ek Soru Taslağı'}
+                  {aiLoading === 'question' ? 'Hazırlanıyor...' : 'Ek Soru Taslağı'}
                 </button>
               </div>
             </div>
 
             {aiError && (
-              <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{aiError}</div>
+              <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200">
+                {aiError}
+              </div>
             )}
 
             {aiResult && (
-              <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 text-xs">
+              <div className="mt-3 rounded-xl border border-black/10 bg-slate-50 p-4 text-xs dark:border-white/10 dark:bg-slate-900/80">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="font-bold text-slate-900">{aiResult.draft.title}</div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="rounded-full bg-indigo-100 px-2 py-0.5 font-semibold text-indigo-900">
+                  <div className="font-semibold text-slate-900 dark:text-white">{aiResult.draft.title}</div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full border border-black/10 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-white/10 dark:bg-slate-800 dark:text-slate-300">
                       {aiResult.source === 'ai' ? 'AI Taslağı' : 'Hazır Şablon (Fallback)'}
                     </span>
                     <button
                       type="button"
                       onClick={() => setAiResult(null)}
-                      className="text-slate-500 hover:text-slate-800"
+                      className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                     >
-                      Kapat ✕
+                      Kapat
                     </button>
                   </div>
                 </div>
-                <p className="mt-1 text-[11px] italic text-slate-600">{aiResult.notice}</p>
+                <p className="mt-1 text-[11px] italic text-slate-500 dark:text-slate-400">{aiResult.notice}</p>
                 {aiResult.draft.steps && (
-                  <ol className="mt-2 list-decimal space-y-1 pl-4 text-slate-800">
+                  <ol className="mt-2 list-decimal space-y-1 pl-4 text-slate-700 dark:text-slate-300">
                     {aiResult.draft.steps.map((s, i) => (
                       <li key={i}>{s}</li>
                     ))}
                   </ol>
                 )}
                 {aiResult.draft.stem && (
-                  <div className="mt-2 space-y-1.5 text-slate-800">
-                    <p className="font-medium">{aiResult.draft.stem}</p>
+                  <div className="mt-2 space-y-1.5 text-slate-700 dark:text-slate-300">
+                    <p className="font-medium text-slate-900 dark:text-white">{aiResult.draft.stem}</p>
                     {aiResult.draft.options && (
                       <ul className="grid grid-cols-1 gap-1 sm:grid-cols-2">
                         {aiResult.draft.options.map((o) => (
                           <li
                             key={o.label}
-                            className={`rounded px-2 py-1 ${o.isCorrect ? 'bg-emerald-100 font-semibold text-emerald-950' : 'bg-white'}`}
+                            className={`rounded px-2 py-1 ${
+                              o.isCorrect
+                                ? 'bg-emerald-100 font-semibold text-emerald-950 dark:bg-emerald-950/60 dark:text-emerald-200'
+                                : 'bg-white dark:bg-slate-800/70'
+                            }`}
                           >
                             {o.label}) {o.text}
                           </li>
@@ -285,9 +342,11 @@ export function DashboardPage({ ticketId, navigate }: Props) {
           </div>
         </section>
       ) : (
-        <section className="rounded-2xl border-2 border-emerald-500 bg-emerald-50/50 p-6">
-          <h2 className="text-lg font-bold text-emerald-950">Harika! Bu biletle tespit edilen kavram yanılgısı yok.</h2>
-          <p className="mt-1 text-sm text-emerald-800">
+        <section className="rounded-2xl border border-emerald-300 bg-emerald-50/60 p-6 dark:border-emerald-500/40 dark:bg-emerald-950/30">
+          <h2 className="text-lg font-bold text-emerald-950 dark:text-emerald-100">
+            Bu biletle tespit edilen kavram yanılgısı yok.
+          </h2>
+          <p className="mt-1 text-sm text-emerald-800 dark:text-emerald-200/80">
             Sınıf hedef kazanımı kavramış görünüyor. 2 gün sonrası için genel pekiştirme amaçlı 3 soruluk transfer tekrar
             kâğıdını yazdırabilirsiniz.
           </p>
@@ -295,16 +354,19 @@ export function DashboardPage({ ticketId, navigate }: Props) {
       )}
 
       {/* Tüm kavram yanılgıları öncelik sıralaması */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-bold text-slate-900">Kavram Yanılgısı Öncelik Sıralaması</h2>
-        <p className="mt-0.5 text-xs text-slate-500">
-          Deterministik formül: <code className="rounded bg-slate-100 px-1">Öncelik Skoru = Yaygınlık × Ortalama Güven</code>
+      <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-[#111827]">
+        <h2 className="text-base font-bold text-slate-900 dark:text-white">Kavram Yanılgısı Öncelik Sıralaması</h2>
+        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          Deterministik formül:{' '}
+          <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+            Öncelik Skoru = Yaygınlık × Ortalama Güven
+          </code>
         </p>
 
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[600px] text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-500">
+              <tr className="border-b border-black/5 text-slate-500 dark:border-white/10 dark:text-slate-400">
                 <th className="py-2 pr-3">#</th>
                 <th className="py-2 pr-3">Yanılgı</th>
                 <th className="py-2 px-2 text-right">Etkilenen</th>
@@ -314,17 +376,17 @@ export function DashboardPage({ ticketId, navigate }: Props) {
                 <th className="py-2 pl-2 text-right">Müdahale</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-black/5 dark:divide-white/5">
               {data.misconceptions.map((m) => (
                 <tr key={m.id} className="align-top">
-                  <td className="py-2.5 pr-3 font-mono font-bold text-slate-500">{m.rank}</td>
+                  <td className="py-2.5 pr-3 font-mono font-bold text-slate-400">{m.rank}</td>
                   <td className="py-2.5 pr-3">
-                    <div className="font-semibold text-slate-900">
+                    <div className="font-semibold text-slate-900 dark:text-white">
                       {m.id} — {m.title}
                     </div>
                     {expandedMis === m.id && (
-                      <div className="mt-2 rounded-lg bg-slate-50 p-3 text-slate-700">
-                        <div className="font-semibold text-slate-900">
+                      <div className="mt-2 rounded-lg border border-black/5 bg-slate-50 p-3 text-slate-700 dark:border-white/10 dark:bg-slate-900/70 dark:text-slate-300">
+                        <div className="font-semibold text-slate-900 dark:text-white">
                           {m.interventionTitle} ({m.interventionMinutes} dk)
                         </div>
                         <ol className="mt-1 list-decimal space-y-1 pl-4">
@@ -335,17 +397,23 @@ export function DashboardPage({ ticketId, navigate }: Props) {
                       </div>
                     )}
                   </td>
-                  <td className="py-2.5 px-2 text-right font-mono">
+                  <td className="py-2.5 px-2 text-right font-mono text-slate-700 dark:text-slate-300">
                     {m.affectedCount} ({pct(m.prevalence)})
                   </td>
-                  <td className="py-2.5 px-2 text-right font-mono">{pct(m.avgConfidence)}</td>
-                  <td className="py-2.5 px-2 text-right font-mono font-semibold text-rose-700">{m.blindSpotCount}</td>
-                  <td className="py-2.5 px-2 text-right font-mono font-bold text-slate-900">{m.priorityScore.toFixed(2)}</td>
+                  <td className="py-2.5 px-2 text-right font-mono text-slate-700 dark:text-slate-300">
+                    {pct(m.avgConfidence)}
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-mono font-semibold text-rose-700 dark:text-rose-400">
+                    {m.blindSpotCount}
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-mono font-bold text-slate-900 dark:text-white">
+                    {m.priorityScore.toFixed(2)}
+                  </td>
                   <td className="py-2.5 pl-2 text-right">
                     <button
                       type="button"
                       onClick={() => setExpandedMis(expandedMis === m.id ? null : m.id)}
-                      className="rounded border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                      className="rounded-md border border-black/10 px-2 py-0.5 text-[11px] font-medium text-slate-700 transition hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-slate-800"
                     >
                       {expandedMis === m.id ? 'Gizle' : '5 dk Kart'}
                     </button>
@@ -358,18 +426,22 @@ export function DashboardPage({ ticketId, navigate }: Props) {
       </section>
 
       {/* Sınıf Isı Haritası + Filtreli Öğrenci Grupları */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="rounded-2xl border border-black/5 bg-white p-5 shadow-xs dark:border-white/10 dark:bg-[#111827]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-slate-900">Sınıf Isı Haritası</h2>
-            <p className="text-xs text-slate-500">Yalnızca yoklama numaraları gösterilir — kişisel veri yoktur.</p>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white">Sınıf Isı Haritası</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Yalnızca yoklama numaraları gösterilir — kişisel veri yoktur.
+            </p>
           </div>
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+          <div className="inline-flex rounded-full border border-black/5 bg-slate-100 p-0.5 text-xs dark:border-white/10 dark:bg-slate-800">
             <button
               type="button"
               onClick={() => setMapMode('misconception')}
-              className={`rounded-md px-3 py-1 font-semibold ${
-                mapMode === 'misconception' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+              className={`rounded-full px-3 py-1 font-medium transition-all ${
+                mapMode === 'misconception'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-950 dark:text-white'
+                  : 'text-slate-600 dark:text-slate-300'
               }`}
             >
               Yanılgıya Göre
@@ -377,8 +449,10 @@ export function DashboardPage({ ticketId, navigate }: Props) {
             <button
               type="button"
               onClick={() => setMapMode('item')}
-              className={`rounded-md px-3 py-1 font-semibold ${
-                mapMode === 'item' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+              className={`rounded-full px-3 py-1 font-medium transition-all ${
+                mapMode === 'item'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-950 dark:text-white'
+                  : 'text-slate-600 dark:text-slate-300'
               }`}
             >
               Soruya Göre
@@ -386,11 +460,15 @@ export function DashboardPage({ ticketId, navigate }: Props) {
           </div>
         </div>
 
-        {/* Renk açıklaması */}
-        <div className="mt-3 flex flex-wrap gap-3 text-[11px] text-slate-700">
+        {/* Renk ve kısaltma lejantı */}
+        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-slate-700 dark:text-slate-300">
           {(['WRONG_SURE', 'WRONG_UNSURE', 'CORRECT_UNSURE', 'CORRECT_SURE'] as ResponseState[]).map((st) => (
             <span key={st} className="inline-flex items-center gap-1.5">
-              <span className={`inline-block h-3.5 w-3.5 rounded ${CELL_STYLE[st].cls}`} />
+              <span
+                className={`inline-flex h-5 min-w-7 items-center justify-center rounded px-1 font-mono text-[10px] ${CELL_STYLE[st].cls}`}
+              >
+                {CELL_STYLE[st].short}
+              </span>
               <span>{CELL_STYLE[st].label}</span>
             </span>
           ))}
@@ -412,10 +490,10 @@ export function DashboardPage({ ticketId, navigate }: Props) {
               key={k}
               type="button"
               onClick={() => setFilter(k)}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-all ${
                 filter === k
-                  ? 'bg-slate-900 text-white'
-                  : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
+                  : 'border border-black/10 bg-white text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
               {label}
@@ -423,24 +501,25 @@ export function DashboardPage({ ticketId, navigate }: Props) {
           ))}
         </div>
 
-        {/* Filtrelenen grup yoklama numaraları özeti */}
         {filter !== 'ALL' && (
-          <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
-            <span className="font-semibold">Seçili grup ({filteredStudents.length}): </span>
+          <div className="mt-3 rounded-lg border border-black/5 bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:border-white/10 dark:bg-slate-900/70 dark:text-slate-300">
+            <span className="font-semibold text-slate-900 dark:text-white">Seçili grup ({filteredStudents.length}): </span>
             {filteredStudents.length === 0 ? (
-              <span className="text-slate-500">Bu grupta öğrenci yok.</span>
+              <span className="text-slate-500 dark:text-slate-400">Bu grupta öğrenci yok.</span>
             ) : (
               filteredStudents.map((n) => `#${n}`).join(', ')
             )}
           </div>
         )}
 
-        {/* Isı haritası tablosu */}
+        {/* Isı haritası tablosu — mobilde yatay kaydırmalı + No sütunu sola sabit */}
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full border-collapse text-center text-xs">
+          <table className="w-full min-w-[460px] border-collapse text-center text-xs">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-slate-700">
-                <th className="px-2.5 py-2 text-left font-semibold">No</th>
+              <tr className="border-b border-black/5 bg-slate-50 text-slate-700 dark:border-white/10 dark:bg-slate-900/90 dark:text-slate-300">
+                <th className="sticky left-0 z-10 border-r border-black/5 bg-slate-50 px-2.5 py-2 text-left font-semibold dark:border-white/10 dark:bg-slate-900">
+                  No
+                </th>
                 {mapMode === 'misconception'
                   ? data.heatmap.misconceptionIds.map((id) => {
                       const m = data.misconceptions.find((x) => x.id === id);
@@ -459,13 +538,15 @@ export function DashboardPage({ ticketId, navigate }: Props) {
                 <th className="px-2.5 py-2 text-right font-semibold">Kör Nokta</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-black/5 dark:divide-white/5">
               {data.heatmap.students.map((studentNo, rIdx) => {
                 if (!filteredSet.has(studentNo)) return null;
                 const st = data.students[rIdx];
                 return (
-                  <tr key={studentNo} className="hover:bg-slate-50/70">
-                    <td className="px-2.5 py-1.5 text-left font-mono font-semibold text-slate-800">#{studentNo}</td>
+                  <tr key={studentNo} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                    <td className="sticky left-0 z-10 border-r border-black/5 bg-white px-2.5 py-1.5 text-left font-mono font-semibold text-slate-800 dark:border-white/10 dark:bg-[#111827] dark:text-slate-200">
+                      #{studentNo}
+                    </td>
                     {mapMode === 'misconception'
                       ? data.heatmap.cells[rIdx].map((cell, cIdx) => {
                           const meta = CELL_STYLE[cell];
@@ -473,7 +554,7 @@ export function DashboardPage({ ticketId, navigate }: Props) {
                             <td key={cIdx} className="p-1">
                               <span
                                 title={meta.label}
-                                className={`inline-flex h-7 w-12 items-center justify-center rounded text-[11px] ${meta.cls}`}
+                                className={`inline-flex h-7 w-12 items-center justify-center rounded font-mono text-[11px] ${meta.cls}`}
                               >
                                 {meta.short}
                               </span>
@@ -484,7 +565,7 @@ export function DashboardPage({ ticketId, navigate }: Props) {
                           if (!cell) {
                             return (
                               <td key={cIdx} className="p-1">
-                                <span className="inline-flex h-7 w-12 items-center justify-center rounded bg-slate-100 text-slate-400">
+                                <span className="inline-flex h-7 w-12 items-center justify-center rounded bg-slate-100 text-slate-400 dark:bg-slate-900 dark:text-slate-600">
                                   —
                                 </span>
                               </td>
@@ -503,10 +584,10 @@ export function DashboardPage({ ticketId, navigate }: Props) {
                             </td>
                           );
                         })}
-                    <td className="px-2.5 py-1.5 text-right font-mono text-slate-700">
+                    <td className="px-2.5 py-1.5 text-right font-mono text-slate-700 dark:text-slate-300">
                       {st.correct}/{st.answered}
                     </td>
-                    <td className="px-2.5 py-1.5 text-right font-mono font-bold text-rose-700">
+                    <td className="px-2.5 py-1.5 text-right font-mono font-bold text-rose-700 dark:text-rose-400">
                       {st.blindSpots > 0 ? st.blindSpots : '—'}
                     </td>
                   </tr>

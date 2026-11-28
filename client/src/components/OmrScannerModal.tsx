@@ -6,7 +6,7 @@ import { OPTION_LABELS, type Confidence, type OptionLabel } from '../../../share
 
 export interface ScannedStudentRow {
   studentNo: number;
-  codes: string[]; // ör. ['A3', 'D2', ...]
+  codes: string[];
 }
 
 interface Props {
@@ -27,7 +27,6 @@ interface ScanEntry {
 
 const MAX_DIM = 1400;
 
-/** HTMLImageElement veya HTMLVideoElement'i maksimum MAX_DIM boyutunda RGBA ImageData'ya çevirir. */
 function captureToRgba(source: HTMLImageElement | HTMLVideoElement, srcW: number, srcH: number): RgbaImage {
   const scale = Math.min(1, MAX_DIM / Math.max(srcW, srcH));
   const width = Math.max(1, Math.round(srcW * scale));
@@ -74,7 +73,6 @@ function buildScanEntry(id: string, label: string, image: RgbaImage, itemCount: 
   };
 }
 
-/** Önizleme canvas'ına taranan görüntüyü + 4 köşe çerçevesini + algılanan baloncukları çizer. */
 function drawOverlay(canvas: HTMLCanvasElement, entry: ScanEntry) {
   const { image, result } = entry;
   canvas.width = image.width;
@@ -85,7 +83,6 @@ function drawOverlay(canvas: HTMLCanvasElement, entry: ScanEntry) {
   const imgData = new ImageData(new Uint8ClampedArray(image.data), image.width, image.height);
   ctx.putImageData(imgData, 0, 0);
 
-  // 4 köşe çerçevesi
   const { tl, tr, br, bl } = result.corners;
   ctx.strokeStyle = result.fiducialsFound ? '#10b981' : '#f59e0b';
   ctx.lineWidth = Math.max(2, image.width / 320);
@@ -100,11 +97,10 @@ function drawOverlay(canvas: HTMLCanvasElement, entry: ScanEntry) {
   for (const pt of [tl, tr, br, bl]) {
     ctx.fillStyle = result.fiducialsFound ? '#10b981' : '#f59e0b';
     ctx.beginPath();
-    ctx.arc(pt.x, pt.y, Math.max(4, image.width / 140), 0, Math.PI * 2);
+    ctx.arc(pt.x, pt.y, Math.max(4, image.width / 150), 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Baloncuk işaretleri
   const allSamples = [
     ...result.tensSamples.map((s) => ({ s, amb: result.studentNoStatus === 'ambiguous' })),
     ...result.onesSamples.map((s) => ({ s, amb: result.studentNoStatus === 'ambiguous' })),
@@ -114,7 +110,7 @@ function drawOverlay(canvas: HTMLCanvasElement, entry: ScanEntry) {
     ]),
   ];
 
-  const r = Math.max(5, image.width / 92);
+  const r = Math.max(5, image.width / 100);
   for (const { s, amb } of allSamples) {
     if (!s.marked) continue;
     ctx.strokeStyle = amb ? '#f59e0b' : '#059669';
@@ -218,7 +214,6 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
     }
   }
 
-  /** Gerçek OMR motorunu tarayıcıda canlı test etmek için hafif eğimli örnek optik kâğıt üretip okur. */
   function runSimulatedScan() {
     const no = Math.max(1, Math.min(studentCount, simStudentNo));
     const answers: SyntheticAnswer[] = Array.from({ length: itemCount }, (_, i) => ({
@@ -230,7 +225,7 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
       answers,
       rotateDeg: ((no % 5) - 2) * 1.1,
       skewX: 0.02,
-      padding: 26,
+      padding: 24,
     });
     const entry = buildScanEntry(`sim-${Date.now()}`, `Örnek Optik (#${no})`, rgba, itemCount);
     setScans((prev) => {
@@ -270,14 +265,14 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 backdrop-blur-xs">
-      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm">
+      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-black/10 bg-white shadow-xl dark:border-white/10 dark:bg-[#111827]">
         {/* Başlık */}
-        <header className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+        <header className="flex items-center justify-between border-b border-black/5 px-5 py-3.5 dark:border-white/10">
           <div>
-            <h2 className="text-base font-bold text-slate-900">Optik Form Tarayıcı (OMR)</h2>
-            <p className="text-xs text-slate-500">
-              Tamamen tarayıcınızda deterministik çalışır — fotoğraf sunucuya gönderilmez.
+            <h2 className="text-base font-semibold text-slate-900 dark:text-white">Optik Form Tarayıcı (OMR)</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Tamamen tarayıcınızda deterministik çalışır; fotoğraflar sunucuya gönderilmez.
             </p>
           </div>
           <button
@@ -286,18 +281,17 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
               stopCamera();
               onClose();
             }}
-            className="rounded-lg px-2.5 py-1 text-sm font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white"
           >
-            Kapat ✕
+            Kapat
           </button>
         </header>
 
         {/* Gövde */}
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
-          {/* Giriş araç çubuğu */}
           <div className="flex flex-wrap items-center gap-2">
-            <label className="cursor-pointer rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800">
-              {busy ? 'Okunuyor...' : '📁 Fotoğraf Yükle (Tekli / Çoklu)'}
+            <label className="cursor-pointer rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200">
+              {busy ? 'Okunuyor...' : 'Fotoğraf Yükle (Tekli / Çoklu)'}
               <input
                 type="file"
                 accept="image/*"
@@ -312,15 +306,15 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
               <button
                 type="button"
                 onClick={startCamera}
-                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                className="rounded-lg border border-black/10 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
-                📷 Kameradan Tara
+                Kameradan Tara
               </button>
             ) : (
               <button
                 type="button"
                 onClick={stopCamera}
-                className="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+                className="rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200"
               >
                 Kamerayı Kapat
               </button>
@@ -329,32 +323,30 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
             <button
               type="button"
               onClick={runSimulatedScan}
-              className="rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+              className="rounded-lg border border-black/10 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-slate-800/70 dark:text-slate-300 dark:hover:bg-slate-800"
             >
-              🧪 Örnek Optik Kâğıt Tara (No #{simStudentNo})
+              Örnek Optik Kâğıt Tara (No #{simStudentNo})
             </button>
           </div>
 
           {cameraError && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200">
               {cameraError}
             </div>
           )}
 
-          {/* Canlı kamera alanı */}
           {cameraOn && (
-            <div className="rounded-xl border border-slate-200 bg-slate-950 p-3">
+            <div className="rounded-xl border border-black/10 bg-slate-950 p-3 dark:border-white/10">
               <div className="relative mx-auto max-w-xl overflow-hidden rounded-lg">
                 <video ref={videoRef} playsInline muted className="block w-full rounded-lg" />
-                {/* Hizalama kılavuzu */}
                 <div className="pointer-events-none absolute inset-4 rounded-lg border-2 border-dashed border-emerald-400/80" />
               </div>
-              <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-slate-300">
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
                 <span>Optik formun 4 siyah köşe karesini yeşil çerçeve içine alın.</span>
                 <button
                   type="button"
                   onClick={captureFromCamera}
-                  className="rounded-lg bg-emerald-500 px-4 py-1.5 font-bold text-slate-950 hover:bg-emerald-400"
+                  className="rounded-lg bg-emerald-500 px-4 py-1.5 font-semibold text-slate-950 hover:bg-emerald-400"
                 >
                   Fotoğraf Çek ve Oku
                 </button>
@@ -362,26 +354,24 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
             </div>
           )}
 
-          {/* Taranan kâğıtlar kuyruğu */}
           {scans.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-10 text-center text-xs text-slate-500">
-              <p className="font-semibold text-slate-700">Henüz optik kâğıt taranmadı.</p>
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-10 text-center text-xs text-slate-500 dark:border-white/15 dark:bg-slate-900/60 dark:text-slate-400">
+              <p className="font-semibold text-slate-700 dark:text-slate-200">Henüz optik kâğıt taranmadı.</p>
               <p className="mt-1">
-                A4 kâğıdın altındaki optik formun fotoğrafını yükleyin, kameradan çekin veya motoru denemek için{' '}
-                <strong>Örnek Optik Kâğıt Tara</strong> butonuna tıklayın.
+                A4 kâğıdın altındaki optik formun fotoğrafını yükleyin, kameradan çekin veya motoru test etmek için{' '}
+                <strong>Örnek Optik Kâğıt Tara</strong> düğmesini kullanın.
               </p>
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Kuyruk sekmeleri */}
               <div className="flex flex-wrap items-center gap-1.5">
                 {scans.map((s, idx) => (
                   <div
                     key={s.id}
                     className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold ${
                       idx === activeIdx
-                        ? 'border-slate-900 bg-slate-900 text-white'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        ? 'border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-950'
+                        : 'border-black/10 bg-white text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200'
                     }`}
                   >
                     <button type="button" onClick={() => setActiveIdx(idx)}>
@@ -399,25 +389,24 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
                 ))}
               </div>
 
-              {/* Seçili kâğıt önizleme + düzenleme */}
               {active && (
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-2 lg:col-span-3">
-                    <canvas ref={overlayRef} className="block h-auto w-full rounded-lg border border-slate-200 bg-white" />
-                    <div className="mt-1.5 flex items-center justify-between px-1 text-[11px] text-slate-500">
+                  <div className="rounded-xl border border-black/5 bg-slate-50 p-2 lg:col-span-3 dark:border-white/10 dark:bg-slate-900">
+                    <canvas ref={overlayRef} className="block h-auto w-full rounded-lg border border-black/10 bg-white" />
+                    <div className="mt-1.5 flex items-center justify-between px-1 text-[11px] text-slate-500 dark:text-slate-400">
                       <span>
                         Hizalama kareleri:{' '}
-                        <strong className={active.result.fiducialsFound ? 'text-emerald-700' : 'text-amber-700'}>
+                        <strong className={active.result.fiducialsFound ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
                           {active.result.fiducialsFound ? '4/4 Bulundu' : 'Yaklaşık'}
                         </strong>
                       </span>
-                      <span>Yeşil: okunan işaret · Sarı: çift işaret</span>
+                      <span>Yeşil: okunan · Sarı: çift işaret</span>
                     </div>
                   </div>
 
-                  <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 lg:col-span-2">
+                  <div className="space-y-3 rounded-xl border border-black/5 bg-white p-3.5 lg:col-span-2 dark:border-white/10 dark:bg-slate-900/70">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700">
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                         Okunan Yoklama No (1–{studentCount})
                       </label>
                       <input
@@ -426,18 +415,20 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
                         max={studentCount}
                         value={active.studentNo}
                         onChange={(e) => updateActive({ studentNo: e.target.value })}
-                        className="mt-1 w-28 rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-sm font-bold text-slate-900 focus:border-indigo-500 focus:outline-none"
+                        className="mt-1 w-28 rounded-lg border border-black/15 bg-white px-2.5 py-1.5 font-mono text-sm font-bold text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/15 dark:bg-slate-800 dark:text-white"
                       />
                     </div>
 
                     <div>
-                      <div className="text-xs font-semibold text-slate-700">Okunan Yanıtlar (Düzenlenebilir)</div>
+                      <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Okunan Yanıtlar (Düzenlenebilir)
+                      </div>
                       <div className="mt-1.5 grid grid-cols-3 gap-2">
                         {active.codes.map((code, qIdx) => {
                           const qRes = active.result.questions[qIdx];
                           const warn = qRes?.optionStatus === 'ambiguous' || qRes?.confidenceStatus === 'ambiguous';
                           return (
-                            <label key={qIdx} className="block text-[11px] text-slate-600">
+                            <label key={qIdx} className="block text-[11px] text-slate-600 dark:text-slate-400">
                               <span className="font-semibold">S{qIdx + 1}</span>
                               <input
                                 type="text"
@@ -449,7 +440,9 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
                                   updateActive({ codes: next });
                                 }}
                                 className={`mt-0.5 w-full rounded-md border px-2 py-1 text-center font-mono text-xs font-bold uppercase ${
-                                  warn ? 'border-amber-400 bg-amber-50' : 'border-slate-300 bg-white'
+                                  warn
+                                    ? 'border-amber-400 bg-amber-50 text-amber-950 dark:border-amber-500/60 dark:bg-amber-950/40 dark:text-amber-200'
+                                    : 'border-black/15 bg-white text-slate-900 dark:border-white/15 dark:bg-slate-800 dark:text-white'
                                 }`}
                               />
                             </label>
@@ -459,7 +452,7 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
                     </div>
 
                     {active.result.warnings.length > 0 && (
-                      <ul className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-900">
+                      <ul className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200">
                         {active.result.warnings.map((w, i) => (
                           <li key={i}>• {w}</li>
                         ))}
@@ -473,9 +466,9 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
         </div>
 
         {/* Alt çubuk */}
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
-          <span className="text-xs text-slate-600">
-            Taranan kâğıt: <strong>{scans.length}</strong>
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-black/5 bg-slate-50/80 px-5 py-3 dark:border-white/10 dark:bg-slate-900/80">
+          <span className="text-xs text-slate-600 dark:text-slate-400">
+            Taranan kâğıt: <strong className="text-slate-900 dark:text-white">{scans.length}</strong>
           </span>
           <div className="flex gap-2">
             <button
@@ -484,7 +477,7 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
                 stopCamera();
                 onClose();
               }}
-              className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              className="rounded-lg border border-black/10 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               İptal
             </button>
@@ -492,7 +485,7 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
               type="button"
               disabled={scans.length === 0}
               onClick={commitAll}
-              className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              className="rounded-lg bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
             >
               {scans.length > 1 ? `Tümünü Izgaraya Aktar (${scans.length} kâğıt)` : 'Izgaraya Aktar'}
             </button>
