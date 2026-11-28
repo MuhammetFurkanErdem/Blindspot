@@ -19,6 +19,7 @@ export const MISCONCEPTIONS: Misconception[] = [
     id: 'M1',
     objectiveId: OBJECTIVE.id,
     title: 'Payda büyüdükçe kesir büyür',
+    skillTag: 'Matematiksel Muhakeme',
     description:
       'Öğrenci paydayı bir doğal sayı gibi düşünür: 8 > 4 olduğu için 1/8 > 1/4 sanır. Paydanın, bütünün kaç eş parçaya bölündüğünü gösterdiğini kavramamıştır.',
     interventionTitle: 'Aynı Kâğıt, Farklı Katlama',
@@ -34,6 +35,7 @@ export const MISCONCEPTIONS: Misconception[] = [
     id: 'M2',
     objectiveId: OBJECTIVE.id,
     title: 'Pay ve paydaları doğrudan toplama/çıkarma',
+    skillTag: 'İşlemsel Akıcılık',
     description:
       'Öğrenci 1/2 + 1/3 işleminde payları ve paydaları ayrı ayrı toplayarak 2/5 bulur. Toplamanın yalnızca aynı büyüklükteki parçalar (eş payda) üzerinden yapılabileceğini görmez.',
     interventionTitle: 'Yarım + Üçte Bir = ? (Mantık Kontrolü)',
@@ -49,6 +51,7 @@ export const MISCONCEPTIONS: Misconception[] = [
     id: 'M3',
     objectiveId: OBJECTIVE.id,
     title: 'Bütünü eş parçalara ayırmama',
+    skillTag: 'Modelleme',
     description:
       'Öğrenci, parçaların eş olup olmadığına bakmadan "4 parçadan 1\'i boyalı, o hâlde 1/4" der. Kesrin, bütünün EŞ parçalarına dayandığını göz ardı eder.',
     interventionTitle: 'Adil Paylaşım Dedektifi',
@@ -64,6 +67,7 @@ export const MISCONCEPTIONS: Misconception[] = [
     id: 'M4',
     objectiveId: OBJECTIVE.id,
     title: 'Kesri iki ayrı doğal sayı gibi görme',
+    skillTag: 'Matematiksel Temsil',
     description:
       'Öğrenci pay ve paydayı birbirinden bağımsız sayılar olarak ele alır: "2/3 ile 3/4 eşittir, ikisinde de 1 eksik" veya "payları aynı olduğu için eşittir" der. Kesri tek bir büyüklük olarak görmez.',
     interventionTitle: 'Sayı Doğrusunda Yer Bul',

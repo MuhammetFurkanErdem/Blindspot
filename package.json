@@ -12,6 +12,7 @@
     "seed": "tsx --disable-warning=ExperimentalWarning server/seed/index.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
+    "build:server": "tsc -p tsconfig.server.json",
     "start": "npm run build && tsx --disable-warning=ExperimentalWarning server/index.ts",
     "test": "vitest run"
   },

@@ -12,6 +12,8 @@ export const TABLES = [
   'tickets',
   'responses',
   'retests',
+  'ai_cache',
+  'knowledge_chunks',
 ] as const;
 
 export const SCHEMA_SQL = `
@@ -29,6 +31,7 @@ CREATE TABLE IF NOT EXISTS misconceptions (
   objective_id         TEXT NOT NULL REFERENCES objectives(id) ON DELETE CASCADE,
   title                TEXT NOT NULL,
   description          TEXT NOT NULL,
+  skill_tag            TEXT,
   intervention_title   TEXT NOT NULL,
   intervention_minutes INTEGER NOT NULL CHECK (intervention_minutes BETWEEN 1 AND 15),
   intervention_steps   TEXT NOT NULL -- JSON string[]
@@ -86,17 +89,38 @@ CREATE TABLE IF NOT EXISTS retests (
   scheduled_for            TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS ai_cache (
+  cache_key     TEXT PRIMARY KEY,
+  response_json TEXT NOT NULL,
+  created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_chunks (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_name    TEXT NOT NULL,
+  category       TEXT NOT NULL CHECK (category IN ('maarif_guide', 'misconception_bank', 'uploaded_doc')),
+  content        TEXT NOT NULL,
+  embedding_json TEXT NOT NULL,
+  created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE INDEX IF NOT EXISTS idx_responses_ticket ON responses(ticket_id);
 CREATE INDEX IF NOT EXISTS idx_options_item ON options(item_id);
+CREATE INDEX IF NOT EXISTS idx_knowledge_category ON knowledge_chunks(category);
 `;
 
-/** Veritabanını açar ve şemayı uygular. Testlerde ':memory:' kullanılır. */
+/** Veritabanını açar, şemayı uygular ve eski DB dosyaları için güvenli migrasyon yapar. */
 export function openDb(path: string = ':memory:'): DB {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON;');
   if (path !== ':memory:') db.exec('PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA_SQL);
+  // Mevcut SQLite dosyasında skill_tag sütunu yoksa güvenle ekle
+  const misCols = (db.prepare('PRAGMA table_info(misconceptions)').all() as { name: string }[]).map((c) => c.name);
+  if (!misCols.includes('skill_tag')) {
+    db.exec('ALTER TABLE misconceptions ADD COLUMN skill_tag TEXT;');
+  }
   return db;
 }
 

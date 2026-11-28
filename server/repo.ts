@@ -25,9 +25,18 @@ export function insertObjective(db: DB, o: Objective) {
 
 export function insertMisconception(db: DB, m: Misconception) {
   db.prepare(
-    `INSERT INTO misconceptions (id, objective_id, title, description, intervention_title, intervention_minutes, intervention_steps)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(m.id, m.objectiveId, m.title, m.description, m.interventionTitle, m.interventionMinutes, JSON.stringify(m.interventionSteps));
+    `INSERT INTO misconceptions (id, objective_id, title, description, skill_tag, intervention_title, intervention_minutes, intervention_steps)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    m.id,
+    m.objectiveId,
+    m.title,
+    m.description,
+    m.skillTag ?? null,
+    m.interventionTitle,
+    m.interventionMinutes,
+    JSON.stringify(m.interventionSteps)
+  );
 }
 
 export function insertItem(db: DB, it: Item) {
@@ -81,6 +90,7 @@ export function getMisconceptions(db: DB, objectiveId: string): Misconception[] 
     objectiveId: r.objective_id as string,
     title: r.title as string,
     description: r.description as string,
+    skillTag: (r.skill_tag as string | null) ?? null,
     interventionTitle: r.intervention_title as string,
     interventionMinutes: Number(r.intervention_minutes),
     interventionSteps: JSON.parse(r.intervention_steps as string) as string[],
@@ -264,6 +274,7 @@ export function saveConfirmedObjective(db: DB, draft: ObjectiveDraft) {
         objectiveId,
         title: m.label,
         description: m.description,
+        skillTag: m.skillTag ?? null,
         interventionTitle: m.interventionTitle,
         interventionMinutes: m.interventionMinutes,
         interventionSteps: m.interventionSteps,
@@ -317,4 +328,19 @@ export function saveConfirmedObjective(db: DB, draft: ObjectiveDraft) {
       transferCount: draft.transferItems.length,
     };
   });
+}
+
+// ——— AI Önbellek (SHA-256) ———
+export function getAiCache(db: DB, cacheKey: string): string | null {
+  const r = db.prepare('SELECT response_json FROM ai_cache WHERE cache_key = ?').get(cacheKey) as
+    | { response_json: string }
+    | undefined;
+  return r ? r.response_json : null;
+}
+
+export function setAiCache(db: DB, cacheKey: string, responseJson: string) {
+  db.prepare(
+    `INSERT OR REPLACE INTO ai_cache (cache_key, response_json, created_at)
+     VALUES (?, ?, CURRENT_TIMESTAMP)`
+  ).run(cacheKey, responseJson);
 }

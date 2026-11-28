@@ -27,6 +27,8 @@ export interface Misconception {
   objectiveId: string;
   title: string;
   description: string;
+  /** Türkiye Yüzyılı Maarif Modeli Alan Becerisi etiketi (opsiyonel) */
+  skillTag?: string | null;
   interventionTitle: string;
   interventionMinutes: number;
   interventionSteps: string[];

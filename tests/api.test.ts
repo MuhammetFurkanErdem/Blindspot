@@ -5,10 +5,15 @@ import { seed } from '../server/seed/index.js';
 import { createApp } from '../server/app.js';
 import { OBJECTIVE } from '../server/seed/fractions.js';
 import type { SuggestFn } from '../server/ai.js';
+import {
+  FALLBACK_PRESSURE_DRAFT,
+  type GenerateObjectiveFn,
+  type GenerateObjectiveInput,
+} from '../server/objectiveGenerator.js';
 
 const FIXED_NOW = new Date('2026-11-28T09:00:00.000Z');
 
-function setup(opts: { suggest?: SuggestFn } = {}) {
+function setup(opts: { suggest?: SuggestFn; generateObjective?: GenerateObjectiveFn } = {}) {
   const db: DB = openDb(':memory:');
   seed(db, { withDemoTicket: false });
   const app = createApp({ db, now: () => FIXED_NOW, ...opts });
@@ -22,6 +27,19 @@ async function newTicket(app: ReturnType<typeof setup>['app'], body: object = {}
   expect(res.status).toBe(201);
   return res.body as { id: number; studentCount: number };
 }
+
+describe('API: sağlık kontrolü', () => {
+  it('GET /api/health 200 OK ve { status: "ok", timestamp } döner', async () => {
+    const ctx = setup();
+    const res = await request(ctx.app).get('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      ok: true,
+      status: 'ok',
+      timestamp: FIXED_NOW.toISOString(),
+    });
+  });
+});
 
 describe('API: kazanımlar', () => {
   let ctx: ReturnType<typeof setup>;
@@ -320,6 +338,206 @@ describe('API: Öğretmen Onaylı Kazanım Üretimi & Uçtan Uca Akış', () => 
       const retest = await request(ctx.app).get(`/api/tickets/${ticketId}/retest`);
       expect(retest.status).toBe(200);
       expect(retest.body.items).toHaveLength(3);
+    } finally {
+      if (prevG !== undefined) process.env.GEMINI_API_KEY = prevG;
+      if (prevO !== undefined) process.env.OPENAI_API_KEY = prevO;
+    }
+  });
+});
+
+describe('API: SHA-256 AI Önbellekleme & Maarif Modeli skill_tag Akışı', () => {
+  it('aynı girdi 2. kez gönderildiğinde LLM i tekrar çağırmadan source=cache döner; force_refresh ve maarif_mode değişikliği cache i aşar', async () => {
+    const calls: GenerateObjectiveInput[] = [];
+    const fakeGen: GenerateObjectiveFn = async (input) => {
+      calls.push(input);
+      const draft = structuredClone(FALLBACK_PRESSURE_DRAFT);
+      draft.title = `Üretim #${calls.length} (${input.maarifMode ? 'Maarif' : 'Standart'})`;
+      draft.misconceptions[0].skillTag = input.maarifMode ? 'Bilimsel Çıkarım' : null;
+      return {
+        source: 'ai',
+        provider: 'gemini',
+        model: 'mock-gemini',
+        status: 'taslak',
+        notice: 'Test AI taslağı',
+        draft,
+      };
+    };
+    const ctx = setup({ generateObjective: fakeGen });
+
+    const payload = {
+      subject: 'Fen Bilimleri',
+      grade: 8,
+      code: 'F.8.3.1',
+      objective_text: 'Katı ve sıvı basıncını etkileyen değişkenleri analiz eder.',
+      maarif_mode: true,
+    };
+
+    // 1. Çağrı — cache miss → LLM çalışır, ai_cache'e yazılır
+    const r1 = await request(ctx.app).post('/api/ai/generate-objective').send(payload);
+    expect(r1.status).toBe(200);
+    expect(r1.body.source).toBe('ai');
+    expect(r1.body.draft.title).toBe('Üretim #1 (Maarif)');
+    expect(r1.body.cacheKey).toMatch(/^[a-f0-9]{64}$/);
+    expect(calls).toHaveLength(1);
+
+    // 2. Çağrı (boşluk/büyük-küçük harf farklı ama normalize aynı) — cache hit, LLM çağrılmaz
+    const r2 = await request(ctx.app)
+      .post('/api/ai/generate-objective')
+      .send({
+        ...payload,
+        subject: '  fen   bilimleri ',
+        objective_text: '  KATI ve sıvı basıncını   etkileyen değişkenleri analiz eder. ',
+      });
+    expect(r2.status).toBe(200);
+    expect(r2.body.source).toBe('cache');
+    expect(r2.body.draft.title).toBe('Üretim #1 (Maarif)');
+    expect(r2.body.cacheKey).toBe(r1.body.cacheKey);
+    expect(calls).toHaveLength(1);
+
+    // 3. force_refresh=true — cache'i atlar, LLM'i tekrar çağırır ve önbelleği günceller
+    const r3 = await request(ctx.app)
+      .post('/api/ai/generate-objective')
+      .send({ ...payload, force_refresh: true });
+    expect(r3.status).toBe(200);
+    expect(r3.body.source).toBe('ai');
+    expect(r3.body.draft.title).toBe('Üretim #2 (Maarif)');
+    expect(calls).toHaveLength(2);
+
+    // Güncel cache yeni değeri döndürmeli
+    const r3Cached = await request(ctx.app).post('/api/ai/generate-objective').send(payload);
+    expect(r3Cached.body.source).toBe('cache');
+    expect(r3Cached.body.draft.title).toBe('Üretim #2 (Maarif)');
+    expect(calls).toHaveLength(2);
+
+    // 4. maarif_mode=false — farklı cache anahtarı → LLM çağrılır
+    const r4 = await request(ctx.app)
+      .post('/api/ai/generate-objective')
+      .send({ ...payload, maarif_mode: false });
+    expect(r4.status).toBe(200);
+    expect(r4.body.source).toBe('ai');
+    expect(r4.body.cacheKey).not.toBe(r1.body.cacheKey);
+    expect(calls).toHaveLength(3);
+  });
+
+  it('fallback sonuçları ai_cache tablosuna yazmaz', async () => {
+    let callCount = 0;
+    const fakeFallback: GenerateObjectiveFn = async () => {
+      callCount++;
+      return {
+        source: 'fallback',
+        status: 'taslak',
+        notice: 'Test fallback taslağı',
+        fallbackReason: 'Test fallback',
+        draft: structuredClone(FALLBACK_PRESSURE_DRAFT),
+      };
+    };
+    const ctx = setup({ generateObjective: fakeFallback });
+    const payload = { subject: 'Fen Bilimleri', grade: 8, objective_text: 'Katı basıncı' };
+
+    const r1 = await request(ctx.app).post('/api/ai/generate-objective').send(payload);
+    const r2 = await request(ctx.app).post('/api/ai/generate-objective').send(payload);
+    expect(r1.body.source).toBe('fallback');
+    expect(r2.body.source).toBe('fallback');
+    expect(callCount).toBe(2);
+
+    const cachedRows = ctx.db.prepare('SELECT COUNT(*) AS n FROM ai_cache').get() as { n: number };
+    expect(Number(cachedRows.n)).toBe(0);
+  });
+
+  it('skillTag (Alan Becerisi) confirm → analytics uç noktasına kadar korunur', async () => {
+    const ctx = setup();
+    const draft = structuredClone(FALLBACK_PRESSURE_DRAFT);
+    draft.misconceptions[0].skillTag = 'Bilimsel Çıkarım';
+    draft.misconceptions[1].skillTag = 'Veri Yorumlama';
+    draft.misconceptions[2].skillTag = 'Modelleme';
+
+    const conf = await request(ctx.app).post('/api/objectives/confirm').send({
+      draft,
+      classLabel: '8-B',
+      studentCount: 10,
+    });
+    expect(conf.status).toBe(201);
+
+    const ticketId = conf.body.ticket.id as number;
+    const detail = await request(ctx.app).get(`/api/tickets/${ticketId}`);
+    expect(detail.status).toBe(200);
+
+    // İlk sorunun M1 yanılgılı şıkkını bul ve emin yanlış olarak kaydet
+    const m1Id = conf.body.misconceptionIds[0] as string;
+    const firstItem = detail.body.items[0] as {
+      id: string;
+      options: { label: string; misconceptionId: string | null }[];
+    };
+    const m1Opt = firstItem.options.find((o) => o.misconceptionId === m1Id)!;
+    expect(m1Opt).toBeTruthy();
+
+    await request(ctx.app)
+      .post(`/api/tickets/${ticketId}/responses`)
+      .send({ responses: [{ studentNo: 1, itemId: firstItem.id, option: m1Opt.label, confidence: 3 }] });
+
+    const analytics = await request(ctx.app).get(`/api/tickets/${ticketId}/analytics`);
+    expect(analytics.status).toBe(200);
+    expect(analytics.body.dominantMisconception.skillTag).toBe('Bilimsel Çıkarım');
+    const tags = analytics.body.misconceptions.map((m: { skillTag: string | null }) => m.skillTag);
+    expect(tags).toEqual(expect.arrayContaining(['Bilimsel Çıkarım', 'Veri Yorumlama', 'Modelleme']));
+  });
+
+  it('extract-text yüklenen belgeyi knowledge_chunks tablosuna indeksler ve generate-objective rag_sources alanını ai_cache te korur', async () => {
+    const prevG = process.env.GEMINI_API_KEY;
+    const prevO = process.env.OPENAI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    try {
+      let calls = 0;
+      const fakeGen: GenerateObjectiveFn = async (_input, opts) => {
+        calls++;
+        expect(opts?.db).toBeDefined();
+        return {
+          source: 'ai',
+          provider: 'gemini',
+          model: 'mock-gemini',
+          status: 'taslak',
+          notice: 'Test AI taslağı',
+          rag_sources: [
+            {
+              source_name: 'ders-notu.txt',
+              category: 'uploaded_doc',
+              score: 0.88,
+              snippet: 'Fotosentez güneş enerjisi ile besin üretimidir.',
+            },
+          ],
+          draft: structuredClone(FALLBACK_PRESSURE_DRAFT),
+        };
+      };
+      const ctx = setup({ generateObjective: fakeGen });
+
+      // 1. TXT yükleme → uploaded_doc olarak knowledge_chunks tablosuna indekslenmeli
+      const ext = await request(ctx.app)
+        .post('/api/ai/extract-text')
+        .send({
+          filename: 'ders-notu.txt',
+          contentBase64: Buffer.from('Fotosentez güneş enerjisi ile besin üretimidir.', 'utf8').toString('base64'),
+        });
+      expect(ext.status).toBe(200);
+      expect(ext.body.indexedChunks).toBeGreaterThanOrEqual(1);
+      const uploadedRows = ctx.db
+        .prepare("SELECT COUNT(*) AS n FROM knowledge_chunks WHERE category = 'uploaded_doc' AND source_name = ?")
+        .get('ders-notu.txt') as { n: number };
+      expect(Number(uploadedRows.n)).toBeGreaterThanOrEqual(1);
+
+      // 2. generate-objective → rag_sources dönmeli ve 2. çağrıda cache'ten de aynı rag_sources gelmeli
+      const payload = { subject: 'Fen Bilimleri', grade: 8, objective_text: 'Fotosentez sürecini açıklar.' };
+      const r1 = await request(ctx.app).post('/api/ai/generate-objective').send(payload);
+      expect(r1.status).toBe(200);
+      expect(r1.body.source).toBe('ai');
+      expect(r1.body.rag_sources).toHaveLength(1);
+      expect(r1.body.rag_sources[0].source_name).toBe('ders-notu.txt');
+
+      const r2 = await request(ctx.app).post('/api/ai/generate-objective').send(payload);
+      expect(r2.status).toBe(200);
+      expect(r2.body.source).toBe('cache');
+      expect(r2.body.rag_sources).toEqual(r1.body.rag_sources);
+      expect(calls).toBe(1);
     } finally {
       if (prevG !== undefined) process.env.GEMINI_API_KEY = prevG;
       if (prevO !== undefined) process.env.OPENAI_API_KEY = prevO;

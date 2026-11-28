@@ -207,9 +207,16 @@ export function DashboardPage({ ticketId, navigate }: Props) {
             <span className="inline-flex items-center rounded-full bg-rose-600 px-3 py-0.5 text-[11px] font-semibold tracking-wide text-white">
               Öncelikli Karar Kartı · Ertesi Dersin İlk 5 Dakikası
             </span>
-            <h2 className="mt-2.5 text-lg font-bold tracking-tight text-slate-950 sm:text-xl dark:text-white">
-              {dom.id}: {dom.title}
-            </h2>
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-bold tracking-tight text-slate-950 sm:text-xl dark:text-white">
+                {dom.id}: {dom.title}
+              </h2>
+              {dom.skillTag && (
+                <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-950/50 dark:text-indigo-200">
+                  Alan Becerisi: {dom.skillTag}
+                </span>
+              )}
+            </div>
             <div className="mt-2.5 flex flex-wrap gap-2 text-xs">
               <span className="rounded-lg border border-black/5 bg-slate-50 px-2.5 py-1 text-slate-700 dark:border-white/10 dark:bg-slate-800/70 dark:text-slate-200">
                 Etkilenen: <strong>{dom.affectedCount}/{summary.studentCount}</strong> ({pct(dom.prevalence)})
@@ -388,8 +395,15 @@ export function DashboardPage({ ticketId, navigate }: Props) {
                 <tr key={m.id} className="align-top">
                   <td className="py-2.5 pr-3 font-mono font-bold text-slate-400">{m.rank}</td>
                   <td className="py-2.5 pr-3">
-                    <div className="font-semibold text-slate-900 dark:text-white">
-                      {m.id} — {m.title}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-slate-900 dark:text-white">
+                        {m.id} — {m.title}
+                      </span>
+                      {m.skillTag && (
+                        <span className="rounded-full border border-indigo-200/80 bg-indigo-50/80 px-2 py-0.5 text-[10px] font-medium text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-950/40 dark:text-indigo-200">
+                          {m.skillTag}
+                        </span>
+                      )}
                     </div>
                     {expandedMis === m.id && (
                       <div className="mt-2 rounded-lg border border-black/5 bg-slate-50 p-3 text-slate-700 dark:border-white/10 dark:bg-slate-900/70 dark:text-slate-300">

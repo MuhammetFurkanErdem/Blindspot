@@ -5,11 +5,14 @@ import { analyze, selectRetest } from '../shared/analysis.js';
 import { validateResponseBatch, validateTicketInput } from './validation.js';
 import { buildDemoResponses } from './seed/demoClass.js';
 import { suggest as defaultSuggest, type SuggestFn } from './ai.js';
+import { indexDocument } from './rag.js';
 import {
+  computeObjectiveCacheKey,
   extractTextFromUpload,
   generateObjectiveDraft as defaultGenerateObjective,
   validateObjectiveDraft,
   type GenerateObjectiveFn,
+  type GenerateObjectiveResult,
 } from './objectiveGenerator.js';
 
 export interface AppDeps {
@@ -58,7 +61,9 @@ export function createApp({
     };
   };
 
-  api.get('/health', (_req, res) => res.json({ ok: true }));
+  api.get('/health', (_req, res) =>
+    res.json({ ok: true, status: 'ok', timestamp: now().toISOString() })
+  );
 
   // ——— Kazanımlar ———
   api.get('/objectives', (_req, res) => res.json(repo.listObjectives(db)));
@@ -132,16 +137,32 @@ export function createApp({
   });
 
   // ——— Opsiyonel AI taslak ———
-  api.post('/ai/extract-text', (req, res) => {
-    const { filename, contentBase64 } = req.body ?? {};
-    if (typeof filename !== 'string' || !filename.trim() || typeof contentBase64 !== 'string' || !contentBase64) {
-      throw new HttpError(400, 'filename ve contentBase64 alanları zorunludur.');
-    }
+  api.post('/ai/extract-text', async (req, res, next) => {
     try {
-      const text = extractTextFromUpload(filename, contentBase64);
-      res.json({ text, chars: text.length });
+      const { filename, contentBase64 } = req.body ?? {};
+      if (typeof filename !== 'string' || !filename.trim() || typeof contentBase64 !== 'string' || !contentBase64) {
+        throw new HttpError(400, 'filename ve contentBase64 alanları zorunludur.');
+      }
+      let text: string;
+      try {
+        text = extractTextFromUpload(filename, contentBase64);
+      } catch (e) {
+        throw new HttpError(400, e instanceof Error ? e.message : 'Dosya metni çıkarılamadı.');
+      }
+      let indexedChunks = 0;
+      try {
+        indexedChunks = await indexDocument(db, {
+          sourceName: filename.trim(),
+          category: 'uploaded_doc',
+          text,
+          replaceExisting: true,
+        });
+      } catch {
+        // İndeksleme hatası metin çıkarımını bloklamaz
+      }
+      res.json({ text, chars: text.length, indexedChunks });
     } catch (e) {
-      throw new HttpError(400, e instanceof Error ? e.message : 'Dosya metni çıkarılamadı.');
+      next(e);
     }
   });
 
@@ -171,6 +192,9 @@ export function createApp({
         : undefined;
       const questionCount = b.question_count ?? b.questionCount;
       const retestCount = b.retest_count ?? b.retestCount;
+      const rawMaarif = b.maarif_mode ?? b.maarifMode;
+      const maarifMode = rawMaarif === undefined ? true : Boolean(rawMaarif);
+      const forceRefresh = Boolean(b.force_refresh ?? b.forceRefresh ?? false);
 
       const errors: { field: string; message: string }[] = [];
       if (!subject) errors.push({ field: 'subject', message: 'Ders adı boş olamaz.' });
@@ -182,7 +206,7 @@ export function createApp({
       }
       if (errors.length) throw new HttpError(400, 'Kazanım üretim bilgileri geçersiz.', errors);
 
-      const result = await generateObjective({
+      const genInput = {
         subject,
         grade,
         code,
@@ -194,8 +218,57 @@ export function createApp({
         attachmentFilename,
         questionCount: questionCount !== undefined ? Number(questionCount) : 6,
         retestCount: retestCount !== undefined ? Number(retestCount) : 3,
-      });
-      res.json(result);
+        maarifMode,
+      };
+      const cacheKey = computeObjectiveCacheKey(genInput);
+
+      // 1. Önbellek kontrolü (force_refresh=false ise LLM'e gitmeden anında dön)
+      if (!forceRefresh) {
+        const cachedRaw = repo.getAiCache(db, cacheKey);
+        if (cachedRaw) {
+          try {
+            const cached = JSON.parse(cachedRaw) as GenerateObjectiveResult;
+            res.json({ ...cached, source: 'cache', cacheKey });
+            return;
+          } catch {
+            // Bozuk önbellek kaydı varsa yoksay ve yeniden üret
+          }
+        }
+      }
+
+      // 1.5 Ham PDF eki varsa seçilebilir metnini RAG knowledge_chunks tablosuna indeksle
+      const rawPdfBase64 =
+        pdfBase64 ??
+        (attachmentBase64 &&
+        (attachmentMimeType === 'application/pdf' || (attachmentFilename ?? '').toLowerCase().endsWith('.pdf'))
+          ? attachmentBase64
+          : undefined);
+      const rawPdfName = pdfFilename ?? attachmentFilename ?? 'yuklenen-belge.pdf';
+      if (rawPdfBase64) {
+        try {
+          const pdfText = extractTextFromUpload(rawPdfName.toLowerCase().endsWith('.pdf') ? rawPdfName : `${rawPdfName}.pdf`, rawPdfBase64);
+          if (pdfText) {
+            await indexDocument(db, {
+              sourceName: rawPdfName,
+              category: 'uploaded_doc',
+              text: pdfText,
+              replaceExisting: true,
+            });
+          }
+        } catch {
+          // Taranmış görsel PDF olabilir — multimodal olarak modele gitmeye devam eder
+        }
+      }
+
+      // 2. LLM çağrısı (SQLite RAG + search_curriculum_context JSON Tool destekli)
+      const result = await generateObjective(genInput, { db });
+
+      // 3. Yalnızca geçerli AI yanıtlarını önbelleğe yaz (fallback/hata asla cache'lenmez)
+      if (result.source === 'ai') {
+        repo.setAiCache(db, cacheKey, JSON.stringify(result));
+      }
+
+      res.json({ ...result, cacheKey });
     } catch (e) {
       next(e);
     }

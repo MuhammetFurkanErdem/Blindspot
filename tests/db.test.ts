@@ -1,4 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { openDb, TABLES, type DB } from '../server/db.js';
 
 describe('Veritabanı şeması', () => {
@@ -7,11 +11,34 @@ describe('Veritabanı şeması', () => {
     db = openDb(':memory:');
   });
 
-  it('7 tabloyu oluşturur', () => {
+  it('9 tabloyu (ai_cache ve knowledge_chunks dahil) oluşturur', () => {
     const names = (db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map(
       (r) => r.name
     );
     for (const t of TABLES) expect(names).toContain(t);
+  });
+
+  it('eski veritabanında skill_tag sütunu yoksa açılışta güvenle ekler', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'blindspot-mig-'));
+    const file = join(dir, 'legacy.sqlite');
+    try {
+      const legacy = new DatabaseSync(file);
+      legacy.exec(`
+        CREATE TABLE objectives (id TEXT PRIMARY KEY, code TEXT NOT NULL, grade INTEGER NOT NULL, subject TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '');
+        CREATE TABLE misconceptions (id TEXT PRIMARY KEY, objective_id TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL, intervention_title TEXT NOT NULL, intervention_minutes INTEGER NOT NULL, intervention_steps TEXT NOT NULL);
+      `);
+      legacy.close();
+
+      const migrated = openDb(file);
+      const cols = (migrated.prepare('PRAGMA table_info(misconceptions)').all() as { name: string }[]).map((c) => c.name);
+      expect(cols).toContain('skill_tag');
+      const tables = (migrated.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map((r) => r.name);
+      expect(tables).toContain('ai_cache');
+      expect(tables).toContain('knowledge_chunks');
+      migrated.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('şema idempotenttir (iki kez uygulanabilir)', () => {
@@ -22,7 +49,11 @@ describe('Veritabanı şeması', () => {
     const forbidden = /name|surname|email|e_posta|ad_soyad|tc|phone/i;
     for (const t of TABLES) {
       const cols = (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);
-      for (const c of cols) expect(c, `${t}.${c}`).not.toMatch(forbidden);
+      for (const c of cols) {
+        // knowledge_chunks.source_name müfredat/belge başlığıdır, öğrenci kişisel verisi değildir
+        if (t === 'knowledge_chunks' && c === 'source_name') continue;
+        expect(c, `${t}.${c}`).not.toMatch(forbidden);
+      }
     }
     const respCols = (db.prepare('PRAGMA table_info(responses)').all() as { name: string }[]).map((c) => c.name);
     expect(respCols).toContain('student_no');
@@ -30,7 +61,7 @@ describe('Veritabanı şeması', () => {
 
   function baseRows() {
     db.exec(`INSERT INTO objectives VALUES ('O','K',6,'Mat','T','');
-      INSERT INTO misconceptions VALUES ('M1','O','t','d','it',5,'[]');
+      INSERT INTO misconceptions (id, objective_id, title, description, skill_tag, intervention_title, intervention_minutes, intervention_steps) VALUES ('M1','O','t','d',NULL,'it',5,'[]');
       INSERT INTO items (id, objective_id, kind, position, context, stem) VALUES ('D1','O','diagnostic',1,'c','s');`);
   }
 

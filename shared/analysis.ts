@@ -52,6 +52,7 @@ const emptyStateCounts = (): Record<ResponseState, number> => ({
 export interface MisconceptionStat {
   id: string;
   title: string;
+  skillTag: string | null;
   rank: number;
   /** Bu yanılgıya bağlı şıkkı en az bir kez seçen öğrenciler */
   affectedStudents: number[];
@@ -100,6 +101,7 @@ export function misconceptionStats(
     return {
       id: m.id,
       title: m.title,
+      skillTag: m.skillTag ?? null,
       rank: 0,
       affectedStudents: affected,
       affectedCount: affected.length,

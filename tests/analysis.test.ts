@@ -267,6 +267,7 @@ describe('Transfer tekrar kâğıdı seçici', () => {
   const stat = (id: string, priorityScore: number, rank: number): MisconceptionStat => ({
     id,
     title: id,
+    skillTag: null,
     rank,
     affectedStudents: [],
     affectedCount: 0,

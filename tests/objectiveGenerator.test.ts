@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { deflateRawSync, deflateSync } from 'node:zlib';
 import {
+  computeObjectiveCacheKey,
   extractTextFromUpload,
   FALLBACK_PRESSURE_DRAFT,
   FALLBACK_RATIO_DRAFT,
@@ -36,6 +37,55 @@ describe('validateObjectiveDraft — katı şema doğrulaması', () => {
     broken.diagnosticItems[0].options[1].misconceptionCode = 'M1';
     const res = validateObjectiveDraft(broken);
     expect(res.ok).toBe(false);
+  });
+
+  it('skillTag ve snake_case skill_tag alanlarını doğrulayıp korur', () => {
+    const copy = structuredClone(FALLBACK_PRESSURE_DRAFT) as unknown as Record<string, unknown>;
+    const rawMis = (copy.misconceptions as Record<string, unknown>[]).map((m, i) =>
+      i === 0 ? { ...m, skillTag: undefined, skill_tag: 'Bilimsel Çıkarım' } : m
+    );
+    copy.misconceptions = rawMis;
+    const res = validateObjectiveDraft(copy);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.misconceptions[0].skillTag).toBe('Bilimsel Çıkarım');
+    }
+  });
+});
+
+describe('computeObjectiveCacheKey — SHA-256 deterministik anahtar', () => {
+  it('boşluk ve büyük/küçük harf farklarını normalize edip aynı SHA-256 hash üretir', () => {
+    const k1 = computeObjectiveCacheKey({
+      subject: 'Fen Bilimleri',
+      grade: 8,
+      objectiveText: 'Katı ve sıvı basıncını analiz eder.',
+      questionCount: 6,
+      retestCount: 3,
+      maarifMode: true,
+    });
+    const k2 = computeObjectiveCacheKey({
+      subject: '  fen   bilimleri ',
+      grade: 8,
+      objectiveText: '  katı   ve  SIVI   basıncını   analiz eder. ',
+      questionCount: 6,
+      retestCount: 3,
+      maarifMode: true,
+    });
+    expect(k1).toMatch(/^[a-f0-9]{64}$/);
+    expect(k1).toBe(k2);
+  });
+
+  it('maarifMode değiştiğinde farklı cache anahtarı üretir', () => {
+    const base = {
+      subject: 'Matematik',
+      grade: 6,
+      objectiveText: 'Kesirlerde toplama işlemi yapar.',
+      questionCount: 6,
+      retestCount: 3,
+    };
+    const kTrue = computeObjectiveCacheKey({ ...base, maarifMode: true });
+    const kFalse = computeObjectiveCacheKey({ ...base, maarifMode: false });
+    expect(kTrue).not.toBe(kFalse);
   });
 });
 
@@ -178,6 +228,26 @@ describe('generateObjectiveDraft — LLM ve güvenli fallback', () => {
     expect(parsed.contents[0].parts[0]).toEqual({
       inlineData: { mimeType: 'image/png', data: 'iVBORw0KGgo=' },
     });
+  });
+
+  it('maarifMode=true iken prompta Türkiye Yüzyılı Maarif Modeli kurallarını ekler, false iken eklemez', async () => {
+    const prompts: string[] = [];
+    const fakeFetch = (async (_url: unknown, init?: RequestInit) => {
+      const parsed = JSON.parse(String(init?.body ?? '{}'));
+      prompts.push(String(parsed.contents?.[0]?.parts?.[0]?.text ?? ''));
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: JSON.stringify(FALLBACK_PRESSURE_DRAFT) }] } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as typeof fetch;
+
+    await generateObjectiveDraft({ ...input, maarifMode: true }, { geminiApiKey: 'k', openaiApiKey: '', fetchImpl: fakeFetch });
+    await generateObjectiveDraft({ ...input, maarifMode: false }, { geminiApiKey: 'k', openaiApiKey: '', fetchImpl: fakeFetch });
+
+    expect(prompts[0]).toContain('Türkiye Yüzyılı Maarif Modeli');
+    expect(prompts[1]).not.toContain('Türkiye Yüzyılı Maarif Modeli');
   });
 });
 

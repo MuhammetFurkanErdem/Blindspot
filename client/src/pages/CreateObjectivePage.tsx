@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { api } from '../api.js';
-import { BtnSpinner, ChevronLeft, ChevronRight } from '../components/IosControls.js';
+import { BtnSpinner, ChevronDown, ChevronLeft, ChevronRight, IosSwitch } from '../components/IosControls.js';
 import type {
   DraftMisconception,
   DraftQuestionItem,
@@ -18,6 +18,12 @@ const MIS_BADGE: Record<string, string> = {
   M3: 'bg-sky-100 text-sky-900 border-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-500/30',
   M4: 'bg-violet-100 text-violet-900 border-violet-200 dark:bg-violet-950/60 dark:text-violet-200 dark:border-violet-500/30',
   M5: 'bg-teal-100 text-teal-900 border-teal-200 dark:bg-teal-950/60 dark:text-teal-200 dark:border-teal-500/30',
+};
+
+const RAG_CATEGORY_LABEL: Record<string, string> = {
+  maarif_guide: 'Maarif Rehberi',
+  misconception_bank: 'Yanılgı Bankası',
+  uploaded_doc: 'Yüklenen Belge',
 };
 
 function fileToBase64(file: File): Promise<string> {
@@ -47,12 +53,14 @@ export function CreateObjectivePage({ navigate }: Props) {
   } | null>(null);
   const [questionCount, setQuestionCount] = useState(6);
   const [retestCount, setRetestCount] = useState(3);
+  const [maarifMode, setMaarifMode] = useState(true);
   const [extracting, setExtracting] = useState(false);
   const [generating, setGenerating] = useState(false);
 
   // Adım 2: İnceleme & Onay
   const [generated, setGenerated] = useState<GenerateObjectiveResult | null>(null);
   const [draft, setDraft] = useState<ObjectiveDraft | null>(null);
+  const [showRagSources, setShowRagSources] = useState(false);
   const [fallbackPending, setFallbackPending] = useState<GenerateObjectiveResult | null>(null);
   const [classLabel, setClassLabel] = useState('8-A');
   const [studentCount, setStudentCount] = useState(30);
@@ -83,13 +91,19 @@ export function CreateObjectivePage({ navigate }: Props) {
           ? 'application/pdf'
           : file.type || (lower.endsWith('.png') ? 'image/png' : lower.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
         setAttachment({ name: file.name, mimeType, sizeBytes: file.size, base64 });
-      } else if (lower.endsWith('.docx')) {
-        const contentBase64 = await fileToBase64(file);
-        const { text } = await api.extractText({ filename: file.name, contentBase64 });
-        setObjectiveText(text);
-      } else if (lower.endsWith('.txt') || lower.endsWith('.md')) {
-        const text = await file.text();
-        setObjectiveText(text.trim());
+      } else if (lower.endsWith('.docx') || lower.endsWith('.txt') || lower.endsWith('.md')) {
+        try {
+          const contentBase64 = await fileToBase64(file);
+          const { text } = await api.extractText({ filename: file.name, contentBase64 });
+          setObjectiveText(text);
+        } catch (extractErr) {
+          if (lower.endsWith('.txt') || lower.endsWith('.md')) {
+            const text = await file.text();
+            setObjectiveText(text.trim());
+          } else {
+            throw extractErr;
+          }
+        }
       } else {
         setError('Yalnızca PDF, DOCX/Word, fotoğraf (PNG/JPG/WEBP) veya TXT dosyaları desteklenir.');
       }
@@ -101,7 +115,7 @@ export function CreateObjectivePage({ navigate }: Props) {
     }
   }
 
-  async function runGenerate() {
+  async function runGenerate(forceRefresh = false) {
     if (!objectiveText.trim() && !attachment) {
       setError('Kazanım metni yazın veya bir kaynak dosyası (PDF, fotoğraf, DOCX) ekleyin.');
       return;
@@ -120,13 +134,20 @@ export function CreateObjectivePage({ navigate }: Props) {
         attachment_filename: attachment?.name,
         question_count: questionCount,
         retest_count: retestCount,
+        maarif_mode: maarifMode,
+        force_refresh: forceRefresh,
       });
       if (res.source === 'fallback') {
-        // Sessizce alakasız fallback taslağını açma — kullanıcıya nedenini gösterip seçim sun
-        setFallbackPending(res);
+        if (draft) {
+          setError(res.fallbackReason ?? 'Yapay zekâ ile yeniden üretim başarısız oldu; mevcut taslak korundu.');
+        } else {
+          // Sessizce alakasız fallback taslağını açma — kullanıcıya nedenini gösterip seçim sun
+          setFallbackPending(res);
+        }
       } else {
         setGenerated(res);
         setDraft(structuredClone(res.draft));
+        setShowRagSources(false);
         setClassLabel(`${res.draft.grade}-A`);
       }
     } catch (err) {
@@ -409,6 +430,18 @@ export function CreateObjectivePage({ navigate }: Props) {
               </div>
             </div>
 
+            <div className="rounded-2xl border border-black/8 bg-slate-50/80 px-4 py-3 dark:border-white/10 dark:bg-slate-900/60">
+              <IosSwitch
+                label="Türkiye Yüzyılı Maarif Modeli Modu"
+                checked={maarifMode}
+                onChange={setMaarifMode}
+                className="w-full px-0 py-0"
+              />
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Soruları gerçek hayat bağlamı, alan becerisi ve kavramsal muhakeme odaklı üretir.
+              </p>
+            </div>
+
             <div className="pt-2">
               <button
                 type="submit"
@@ -434,18 +467,38 @@ export function CreateObjectivePage({ navigate }: Props) {
           <section className="rounded-2xl border border-black/5 bg-white/80 p-5 shadow-xs backdrop-blur-md dark:border-white/10 dark:bg-slate-900/75">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full border border-black/10 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200">
-                  {generated.source === 'ai'
-                    ? `AI Taslağı (${generated.provider ?? 'LLM'})`
-                    : 'Doğrulanmış Hazır Taslak (Fallback)'}
-                </span>
+                {generated.source === 'cache' ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/80 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-200">
+                    Önbellekten anında yüklendi
+                  </span>
+                ) : (
+                  <span className="rounded-full border border-black/10 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200">
+                    {generated.source === 'ai'
+                      ? `AI Taslağı (${generated.provider ?? 'LLM'})`
+                      : 'Doğrulanmış Hazır Taslak (Fallback)'}
+                  </span>
+                )}
                 <span className="text-xs text-slate-500 dark:text-slate-400">
                   {draft.grade}. Sınıf {draft.subject} · {draft.code}
                 </span>
               </div>
-              {generated.fallbackReason && (
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">{generated.fallbackReason}</span>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {generated.source === 'cache' && (
+                  <button
+                    type="button"
+                    disabled={generating}
+                    data-loading={generating ? 'true' : undefined}
+                    onClick={() => void runGenerate(true)}
+                    className="btn-glass btn-sm"
+                  >
+                    {generating && <BtnSpinner />}
+                    <span className="btn-label">{generating ? 'Yeniden üretiliyor...' : 'Yeniden Üret'}</span>
+                  </button>
+                )}
+                {generated.fallbackReason && (
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">{generated.fallbackReason}</span>
+                )}
+              </div>
             </div>
 
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -470,6 +523,69 @@ export function CreateObjectivePage({ navigate }: Props) {
             </div>
           </section>
 
+          {/* Kullanılan Bilgi Kaynakları (RAG) — sade açılır-kapanır şerit */}
+          {generated.rag_sources && generated.rag_sources.length > 0 && (
+            <section className="rounded-2xl border border-black/5 bg-white/75 shadow-xs backdrop-blur-md dark:border-white/10 dark:bg-slate-900/70">
+              <button
+                type="button"
+                aria-expanded={showRagSources}
+                onClick={() => setShowRagSources((prev) => !prev)}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
+              >
+                <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+                  </svg>
+                  <span className="truncate">Kullanılan Bilgi Kaynakları (RAG)</span>
+                  <span className="shrink-0 rounded-full border border-black/10 bg-slate-100/90 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:border-white/10 dark:bg-slate-800 dark:text-slate-300">
+                    {generated.rag_sources.length} kaynak
+                  </span>
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 dark:text-slate-400 ${
+                    showRagSources ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {showRagSources && (
+                <div className="divide-y divide-black/5 border-t border-black/5 px-4 py-1 dark:divide-white/10 dark:border-white/10">
+                  {generated.rag_sources.map((src, idx) => (
+                    <div key={`${src.source_name}-${idx}`} className="py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                            {src.source_name}
+                          </span>
+                          <span className="rounded-full border border-black/8 bg-slate-100/80 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:border-white/10 dark:bg-slate-800/90 dark:text-slate-300">
+                            {RAG_CATEGORY_LABEL[src.category] ?? src.category}
+                          </span>
+                        </div>
+                        {src.score > 0 && (
+                          <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                            Eşleşme %{Math.min(100, Math.round(src.score * 100))}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                        “{src.snippet}”
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Bölüm 1: Kavram Yanılgıları (yalnızca ad ve açıklama — 5 dk müdahale kartları Karar Panelinde görünür) */}
           <section className="space-y-3">
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
@@ -492,6 +608,19 @@ export function CreateObjectivePage({ navigate }: Props) {
                       value={m.label}
                       onChange={(e) => updateMisconception(idx, { label: e.target.value })}
                       className="min-w-0 flex-1 rounded-lg border border-black/10 bg-transparent px-3 py-1.5 text-sm font-semibold text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/10 dark:text-white"
+                    />
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    <span className="inline-flex shrink-0 items-center rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-950/50 dark:text-indigo-200">
+                      Alan Becerisi
+                    </span>
+                    <input
+                      type="text"
+                      aria-label={`${m.code} alan becerisi`}
+                      value={m.skillTag ?? ''}
+                      onChange={(e) => updateMisconception(idx, { skillTag: e.target.value || null })}
+                      placeholder="Örn. Matematiksel Muhakeme, Modelleme"
+                      className="min-w-[180px] flex-1 rounded-lg border border-black/10 bg-transparent px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-slate-900 focus:outline-none dark:border-white/10 dark:text-slate-200"
                     />
                   </div>
                   <textarea

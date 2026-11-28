@@ -3,6 +3,7 @@ import { type DB, openDb, tx } from '../db.js';
 import * as repo from '../repo.js';
 import { ALL_ITEMS, MISCONCEPTIONS, OBJECTIVE } from './fractions.js';
 import { buildDemoResponses, DEMO_STUDENT_COUNT } from './demoClass.js';
+import { seedKnowledgeBaseSync } from './knowledge.js';
 
 export const DEMO_TICKET_LABEL = '6-A (Demo Sınıfı)';
 
@@ -11,9 +12,10 @@ export interface SeedOptions {
   withDemoTicket?: boolean;
 }
 
-/** İçeriği yükler. Kazanım zaten varsa hiçbir şey yapmaz (idempotent). */
-export function seed(db: DB, { withDemoTicket = true }: SeedOptions = {}): { seeded: boolean } {
-  if (repo.getObjective(db, OBJECTIVE.id)) return { seeded: false };
+/** İçeriği yükler. Kazanım zaten varsa tekrar eklemez (idempotent); RAG bilgi tabanı boşsa otomatik indeksler. */
+export function seed(db: DB, { withDemoTicket = true }: SeedOptions = {}): { seeded: boolean; knowledgeChunks: number } {
+  const knowledge = seedKnowledgeBaseSync(db);
+  if (repo.getObjective(db, OBJECTIVE.id)) return { seeded: false, knowledgeChunks: knowledge.chunks };
   tx(db, () => {
     repo.insertObjective(db, OBJECTIVE);
     for (const m of MISCONCEPTIONS) repo.insertMisconception(db, m);
@@ -23,7 +25,7 @@ export function seed(db: DB, { withDemoTicket = true }: SeedOptions = {}): { see
     const t = repo.createTicket(db, OBJECTIVE.id, DEMO_TICKET_LABEL, DEMO_STUDENT_COUNT);
     repo.upsertResponses(db, t.id, buildDemoResponses());
   }
-  return { seeded: true };
+  return { seeded: true, knowledgeChunks: knowledge.chunks };
 }
 
 export const DEFAULT_DB_PATH = fileURLToPath(new URL('../../data/kornokta.db', import.meta.url));

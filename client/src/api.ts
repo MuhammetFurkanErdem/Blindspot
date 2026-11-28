@@ -84,7 +84,10 @@ export const api = {
   suggestAi: (body: { ticketId: number; misconceptionId: string; kind: SuggestKind }) =>
     req<SuggestResult>('/api/ai/suggest', { method: 'POST', body: JSON.stringify(body) }),
   extractText: (body: { filename: string; contentBase64: string }) =>
-    req<{ text: string; chars: number }>('/api/ai/extract-text', { method: 'POST', body: JSON.stringify(body) }),
+    req<{ text: string; chars: number; indexedChunks?: number }>('/api/ai/extract-text', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   generateObjective: (body: {
     subject: string;
     grade: number;
@@ -97,6 +100,8 @@ export const api = {
     attachment_filename?: string;
     question_count?: number;
     retest_count?: number;
+    maarif_mode?: boolean;
+    force_refresh?: boolean;
   }) =>
     req<GenerateObjectiveResult>('/api/ai/generate-objective', {
       method: 'POST',
