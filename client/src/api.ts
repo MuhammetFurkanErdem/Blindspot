@@ -92,6 +92,9 @@ export const api = {
     objective_text?: string;
     pdf_base64?: string;
     pdf_filename?: string;
+    attachment_base64?: string;
+    attachment_mime_type?: string;
+    attachment_filename?: string;
     question_count?: number;
     retest_count?: number;
   }) =>

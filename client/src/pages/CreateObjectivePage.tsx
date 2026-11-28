@@ -59,7 +59,12 @@ export function CreateObjectivePage({ navigate }: Props) {
   const [grade, setGrade] = useState(8);
   const [code, setCode] = useState('F.8.3.1');
   const [objectiveText, setObjectiveText] = useState('');
-  const [pdfFile, setPdfFile] = useState<{ name: string; sizeBytes: number; base64: string } | null>(null);
+  const [attachment, setAttachment] = useState<{
+    name: string;
+    mimeType: string;
+    sizeBytes: number;
+    base64: string;
+  } | null>(null);
   const [questionCount, setQuestionCount] = useState(6);
   const [retestCount, setRetestCount] = useState(3);
   const [extracting, setExtracting] = useState(false);
@@ -95,15 +100,27 @@ export function CreateObjectivePage({ navigate }: Props) {
     }
     setExtracting(true);
     try {
-      if (lower.endsWith('.pdf')) {
-        // PDF metne çevrilmez; doğrudan ham PDF olarak eklenir ve Gemini multimodal olarak okur
+      const isImage =
+        file.type.startsWith('image/') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.webp');
+      if (lower.endsWith('.pdf') || isImage) {
         const base64 = await fileToBase64(file);
-        setPdfFile({ name: file.name, sizeBytes: file.size, base64 });
+        const mimeType = lower.endsWith('.pdf')
+          ? 'application/pdf'
+          : file.type || (lower.endsWith('.png') ? 'image/png' : lower.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+        setAttachment({ name: file.name, mimeType, sizeBytes: file.size, base64 });
+      } else if (lower.endsWith('.docx')) {
+        const contentBase64 = await fileToBase64(file);
+        const { text } = await api.extractText({ filename: file.name, contentBase64 });
+        setObjectiveText(text);
       } else if (lower.endsWith('.txt') || lower.endsWith('.md')) {
         const text = await file.text();
         setObjectiveText(text.trim());
       } else {
-        setError('Yalnızca .pdf veya .txt dosyaları desteklenir.');
+        setError('Yalnızca PDF, DOCX/Word, fotoğraf (PNG/JPG/WEBP) veya TXT dosyaları desteklenir.');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Dosya okunamadı.');
@@ -114,8 +131,8 @@ export function CreateObjectivePage({ navigate }: Props) {
   }
 
   async function runGenerate() {
-    if (!objectiveText.trim() && !pdfFile) {
-      setError('Kazanım metni yazın veya bir PDF dosyası ekleyin.');
+    if (!objectiveText.trim() && !attachment) {
+      setError('Kazanım metni yazın veya bir kaynak dosyası (PDF, fotoğraf, DOCX) ekleyin.');
       return;
     }
     setError(null);
@@ -127,8 +144,9 @@ export function CreateObjectivePage({ navigate }: Props) {
         grade: Number(grade),
         code: code.trim() || undefined,
         objective_text: objectiveText.trim() || undefined,
-        pdf_base64: pdfFile?.base64,
-        pdf_filename: pdfFile?.name,
+        attachment_base64: attachment?.base64,
+        attachment_mime_type: attachment?.mimeType,
+        attachment_filename: attachment?.name,
         question_count: questionCount,
         retest_count: retestCount,
       });
@@ -351,13 +369,13 @@ export function CreateObjectivePage({ navigate }: Props) {
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="objectiveText" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  {pdfFile ? 'Ek Not / Odak (Opsiyonel)' : 'Kazanım Metni'}
+                  {attachment ? 'Ek Not / Odak (Opsiyonel)' : 'Kazanım Metni'}
                 </label>
                 <label className="cursor-pointer rounded-lg border border-black/10 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                  {extracting ? 'Ekleniyor...' : 'PDF / TXT Dosyası Ekle'}
+                  {extracting ? 'Ekleniyor...' : 'PDF / Fotoğraf / DOCX / TXT Ekle'}
                   <input
                     type="file"
-                    accept=".pdf,.txt,.md"
+                    accept=".pdf,.docx,.txt,.md,image/png,image/jpeg,image/webp"
                     disabled={extracting}
                     onChange={handleFileUpload}
                     className="hidden"
@@ -365,20 +383,20 @@ export function CreateObjectivePage({ navigate }: Props) {
                 </label>
               </div>
 
-              {/* Ekli ham PDF kartı */}
-              {pdfFile && (
+              {/* Ekli ham PDF veya Fotoğraf kartı */}
+              {attachment && (
                 <div className="mt-2 flex items-center justify-between gap-3 rounded-xl border border-emerald-300/80 bg-emerald-50/70 px-3.5 py-2.5 text-xs dark:border-emerald-500/30 dark:bg-emerald-950/30">
                   <div className="min-w-0">
                     <div className="truncate font-semibold text-emerald-950 dark:text-emerald-100">
-                      PDF Eklendi: {pdfFile.name}
+                      {attachment.mimeType.startsWith('image/') ? 'Fotoğraf Eklendi' : 'PDF Eklendi'}: {attachment.name}
                     </div>
                     <div className="text-[11px] text-emerald-800/80 dark:text-emerald-200/80">
-                      {(pdfFile.sizeBytes / 1024 / 1024).toFixed(2)} MB · Metne çevrilmeden doğrudan PDF olarak analiz edilecek
+                      {(attachment.sizeBytes / 1024 / 1024).toFixed(2)} MB · Doğrudan multimodal olarak analiz edilecek
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setPdfFile(null)}
+                    onClick={() => setAttachment(null)}
                     className="shrink-0 rounded-md border border-emerald-700/20 px-2 py-1 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100 dark:border-emerald-400/20 dark:text-emerald-200 dark:hover:bg-emerald-900/40"
                   >
                     Kaldır
@@ -388,14 +406,14 @@ export function CreateObjectivePage({ navigate }: Props) {
 
               <textarea
                 id="objectiveText"
-                required={!pdfFile}
-                rows={pdfFile ? 2 : 4}
+                required={!attachment}
+                rows={attachment ? 2 : 4}
                 value={objectiveText}
                 onChange={(e) => setObjectiveText(e.target.value)}
                 placeholder={
-                  pdfFile
+                  attachment
                     ? 'İsteğe bağlı not yazın (ör. yalnızca 2. sayfadaki kazanımları kullan)...'
-                    : 'Kazanım metnini buraya yazın veya yukarıdan doğrudan PDF dosyası ekleyin...'
+                    : 'Kazanım metnini buraya yazın veya yukarıdan PDF, fotoğraf, DOCX veya TXT dosyası ekleyin...'
                 }
                 className="mt-2 w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm leading-relaxed text-slate-900 focus:border-slate-900 focus:outline-none dark:border-white/15 dark:bg-slate-900 dark:text-white"
               />
@@ -435,7 +453,7 @@ export function CreateObjectivePage({ navigate }: Props) {
             <div className="pt-2">
               <button
                 type="submit"
-                disabled={generating || (!objectiveText.trim() && !pdfFile)}
+                disabled={generating || (!objectiveText.trim() && !attachment)}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50 sm:w-auto dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
               >
                 {generating && (

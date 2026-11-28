@@ -2,7 +2,7 @@
 // - GEMINI_API_KEY veya OPENAI_API_KEY tanımlıysa yapılandırılmış JSON taslak üretir.
 // - Anahtar yoksa, ağ/zaman aşımı (15 sn) hatası olursa veya şema geçersizse güvenli fallback döner.
 // - Asla veritabanına doğrudan yazmaz; kayıt yalnızca öğretmenin /api/objectives/confirm onayıyla yapılır.
-import { inflateSync } from 'node:zlib';
+import { inflateRawSync, inflateSync } from 'node:zlib';
 import { OPTION_LABELS, type OptionLabel } from '../shared/types.js';
 
 export interface DraftMisconception {
@@ -46,6 +46,10 @@ export interface GenerateObjectiveInput {
   objectiveText?: string;
   pdfBase64?: string;
   pdfFilename?: string;
+  /** Ham PDF veya fotoğraf (image/png, image/jpeg, image/webp) eki */
+  attachmentBase64?: string;
+  attachmentMimeType?: string;
+  attachmentFilename?: string;
   questionCount?: number;
   retestCount?: number;
 }
@@ -524,7 +528,7 @@ export function pickFallbackDraft(
   reason: string,
   errorDetail?: string
 ): GenerateObjectiveResult {
-  const hay = `${input.subject} ${input.objectiveText ?? ''} ${input.pdfFilename ?? ''} ${input.code ?? ''}`.toLocaleLowerCase('tr-TR');
+  const hay = `${input.subject} ${input.objectiveText ?? ''} ${input.attachmentFilename ?? input.pdfFilename ?? ''} ${input.code ?? ''}`.toLocaleLowerCase('tr-TR');
   const base = hay.includes('oran') ? FALLBACK_RATIO_DRAFT : FALLBACK_PRESSURE_DRAFT;
   const draft: ObjectiveDraft = structuredClone(base);
   const qCount = Math.max(1, Math.min(6, input.questionCount ?? 6));
@@ -541,12 +545,31 @@ export function pickFallbackDraft(
   };
 }
 
+function resolveAttachment(input: GenerateObjectiveInput): { base64: string; mimeType: string; filename: string } | null {
+  if (input.attachmentBase64) {
+    return {
+      base64: input.attachmentBase64,
+      mimeType: input.attachmentMimeType || 'application/pdf',
+      filename: input.attachmentFilename || 'kaynak',
+    };
+  }
+  if (input.pdfBase64) {
+    return {
+      base64: input.pdfBase64,
+      mimeType: 'application/pdf',
+      filename: input.pdfFilename || 'kazanim.pdf',
+    };
+  }
+  return null;
+}
+
 function buildObjectivePrompt(input: GenerateObjectiveInput): string {
   const qCount = Math.max(1, Math.min(6, input.questionCount ?? 6));
   const rCount = Math.max(1, Math.min(3, input.retestCount ?? 3));
-  const sourceLines = input.pdfBase64
+  const att = resolveAttachment(input);
+  const sourceLines = att
     ? [
-        `Ekli PDF belgesini (${input.pdfFilename ?? 'kazanim.pdf'}) doğrudan incele.`,
+        `Ekli ${att.mimeType.startsWith('image/') ? 'fotoğrafı' : 'PDF belgesini'} (${att.filename}) doğrudan incele.`,
         input.objectiveText?.trim() ? `Not: ${input.objectiveText.trim()}` : '',
       ].filter(Boolean)
     : [`Kazanım: ${input.objectiveText ?? ''}`];
@@ -582,6 +605,8 @@ export const generateObjectiveDraft: GenerateObjectiveFn = async (input, opts = 
     return pickFallbackDraft(input, reason, detail);
   };
 
+  const att = resolveAttachment(input);
+
   try {
     let rawText = '';
     let provider: 'gemini' | 'openai' = 'gemini';
@@ -591,8 +616,8 @@ export const generateObjectiveDraft: GenerateObjectiveFn = async (input, opts = 
       provider = 'gemini';
       model = opts.geminiModel ?? process.env.GEMINI_MODEL ?? 'gemini-flash-latest';
       const parts: Record<string, unknown>[] = [];
-      if (input.pdfBase64) {
-        parts.push({ inlineData: { mimeType: 'application/pdf', data: input.pdfBase64 } });
+      if (att) {
+        parts.push({ inlineData: { mimeType: att.mimeType, data: att.base64 } });
       }
       parts.push({ text: prompt });
 
@@ -706,7 +731,45 @@ function extractTextOperators(content: string): string {
   return parts.join(' ').replace(/\s+/g, ' ').trim();
 }
 
-/** .txt veya .pdf (base64) içeriğinden kazanım metnini çıkarır. */
+/** ZIP arşivinden (DOCX) belirtilen dosyanın ham buffer'ını çıkarır (sıfır dış bağımlılık). */
+function readZipEntry(zipBuf: Buffer, targetPath: string): Buffer | null {
+  let offset = 0;
+  while (offset + 30 <= zipBuf.length) {
+    // ZIP Local File Header imzası: PK\x03\x04 (0x04034b50)
+    if (zipBuf.readUInt32LE(offset) !== 0x04034b50) break;
+    const method = zipBuf.readUInt16LE(offset + 8);
+    const compressedSize = zipBuf.readUInt32LE(offset + 18);
+    const nameLen = zipBuf.readUInt16LE(offset + 26);
+    const extraLen = zipBuf.readUInt16LE(offset + 28);
+    const nameStart = offset + 30;
+    const name = zipBuf.subarray(nameStart, nameStart + nameLen).toString('utf8');
+    const dataStart = nameStart + nameLen + extraLen;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > zipBuf.length) break;
+
+    if (name === targetPath) {
+      const slice = zipBuf.subarray(dataStart, dataEnd);
+      if (method === 0) return slice;
+      if (method === 8) return inflateRawSync(slice);
+      return null;
+    }
+    offset = dataEnd;
+  }
+  return null;
+}
+
+function decodeXmlEntities(xml: string): string {
+  return xml
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)));
+}
+
+/** .txt, .docx veya .pdf (base64) içeriğinden kazanım metnini çıkarır. */
 export function extractTextFromUpload(filename: string, contentBase64: string): string {
   const buf = Buffer.from(contentBase64, 'base64');
   const lower = filename.toLowerCase();
@@ -715,15 +778,34 @@ export function extractTextFromUpload(filename: string, contentBase64: string): 
     return buf.toString('utf8').trim();
   }
 
+  if (lower.endsWith('.docx')) {
+    const docXml = readZipEntry(buf, 'word/document.xml');
+    if (!docXml) {
+      throw new Error('DOCX dosyası okunamadı (geçersiz Word belgesi).');
+    }
+    const text = decodeXmlEntities(
+      docXml
+        .toString('utf8')
+        .replace(/<\/w:p>/g, '\n')
+        .replace(/<w:tab\/>/g, ' ')
+        .replace(/<[^>]+>/g, '')
+    )
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\n{2,}/g, '\n')
+      .trim();
+    if (!text) {
+      throw new Error('DOCX belgesinde metin bulunamadı.');
+    }
+    return text.slice(0, 6000);
+  }
+
   if (lower.endsWith('.pdf')) {
     const rawLatin = buf.toString('latin1');
     const chunks: string[] = [];
 
-    // 1. Sıkıştırılmamış içerik akışlarını tara
     const direct = extractTextOperators(rawLatin);
     if (direct) chunks.push(direct);
 
-    // 2. FlateDecode akışlarını zlib ile aç ve metin operatörlerini çıkar
     const streamRe = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
     let m: RegExpExecArray | null;
     while ((m = streamRe.exec(rawLatin))) {
@@ -744,5 +826,5 @@ export function extractTextFromUpload(filename: string, contentBase64: string): 
     return joined.slice(0, 6000);
   }
 
-  throw new Error('Yalnızca .pdf veya .txt dosyaları desteklenir.');
+  throw new Error('Yalnızca .pdf, .docx, .txt veya fotoğraf (.png, .jpg) dosyaları desteklenir.');
 }

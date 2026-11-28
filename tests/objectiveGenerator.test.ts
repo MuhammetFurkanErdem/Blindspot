@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { deflateSync } from 'node:zlib';
+import { deflateRawSync, deflateSync } from 'node:zlib';
 import {
   extractTextFromUpload,
   FALLBACK_PRESSURE_DRAFT,
@@ -129,12 +129,64 @@ describe('generateObjectiveDraft — LLM ve güvenli fallback', () => {
       inlineData: { mimeType: 'application/pdf', data: 'JVBERi0xLjQ=' },
     });
   });
+  it('fotoğraf (image/png) eki verildiğinde Gemini ye inlineData olarak gönderilir', async () => {
+    let capturedBody = '';
+    const fakeFetch = (async (_url: unknown, init?: RequestInit) => {
+      capturedBody = String(init?.body ?? '');
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: JSON.stringify(FALLBACK_PRESSURE_DRAFT) }] } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }) as typeof fetch;
+
+    const res = await generateObjectiveDraft(
+      {
+        subject: 'Fen Bilimleri',
+        grade: 8,
+        attachmentBase64: 'iVBORw0KGgo=',
+        attachmentMimeType: 'image/png',
+        attachmentFilename: 'tahta.png',
+      },
+      { geminiApiKey: 'k', openaiApiKey: '', fetchImpl: fakeFetch }
+    );
+    expect(res.source).toBe('ai');
+    const parsed = JSON.parse(capturedBody);
+    expect(parsed.contents[0].parts[0]).toEqual({
+      inlineData: { mimeType: 'image/png', data: 'iVBORw0KGgo=' },
+    });
+  });
 });
 
-describe('extractTextFromUpload — TXT ve PDF metin çıkarıcı', () => {
+/** Minimal geçerli ZIP (DOCX) oluşturur: word/document.xml */
+function makeMinimalDocx(xml: string): Buffer {
+  const nameBuf = Buffer.from('word/document.xml', 'utf8');
+  const rawBuf = Buffer.from(xml, 'utf8');
+  const compBuf = deflateRawSync(rawBuf);
+  const header = Buffer.alloc(30);
+  header.writeUInt32LE(0x04034b50, 0); // PK\x03\x04
+  header.writeUInt16LE(20, 4);
+  header.writeUInt16LE(8, 8); // deflate
+  header.writeUInt32LE(compBuf.length, 18);
+  header.writeUInt32LE(rawBuf.length, 22);
+  header.writeUInt16LE(nameBuf.length, 26);
+  return Buffer.concat([header, nameBuf, compBuf]);
+}
+
+describe('extractTextFromUpload — TXT, DOCX ve PDF metin çıkarıcı', () => {
   it('.txt dosyasını UTF-8 olarak okur', () => {
     const b64 = Buffer.from('F.8.3.1 Katı basıncı kazanımı', 'utf8').toString('base64');
     expect(extractTextFromUpload('kazanim.txt', b64)).toBe('F.8.3.1 Katı basıncı kazanımı');
+  });
+
+  it('.docx (Word) belgesinden Türkçe paragraf metnini çıkarır', () => {
+    const xml =
+      '<w:document><w:body><w:p><w:r><w:t>F.8.3.1 Katı basıncı &amp; yüzey alanı</w:t></w:r></w:p><w:p><w:r><w:t>Sıvı basıncı derinliğe bağlıdır.</w:t></w:r></w:p></w:body></w:document>';
+    const docx = makeMinimalDocx(xml);
+    const text = extractTextFromUpload('kazanim.docx', docx.toString('base64'));
+    expect(text).toContain('Katı basıncı & yüzey alanı');
+    expect(text).toContain('Sıvı basıncı derinliğe bağlıdır.');
   });
 
   it('FlateDecode sıkıştırılmış basit PDF akışından metin çıkarır', () => {
@@ -149,6 +201,6 @@ describe('extractTextFromUpload — TXT ve PDF metin çıkarıcı', () => {
   });
 
   it('desteklenmeyen uzantıyı reddeder', () => {
-    expect(() => extractTextFromUpload('dosya.docx', Buffer.from('x').toString('base64'))).toThrow(/\.pdf veya \.txt/);
+    expect(() => extractTextFromUpload('dosya.exe', Buffer.from('x').toString('base64'))).toThrow(/desteklenir/);
   });
 });

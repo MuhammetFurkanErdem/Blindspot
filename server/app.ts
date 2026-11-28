@@ -160,6 +160,15 @@ export function createApp({
       const pdfFilename = typeof (b.pdf_filename ?? b.pdfFilename) === 'string'
         ? String(b.pdf_filename ?? b.pdfFilename).trim()
         : undefined;
+      const attachmentBase64 = typeof (b.attachment_base64 ?? b.attachmentBase64) === 'string'
+        ? String(b.attachment_base64 ?? b.attachmentBase64).trim()
+        : undefined;
+      const attachmentMimeType = typeof (b.attachment_mime_type ?? b.attachmentMimeType) === 'string'
+        ? String(b.attachment_mime_type ?? b.attachmentMimeType).trim()
+        : undefined;
+      const attachmentFilename = typeof (b.attachment_filename ?? b.attachmentFilename) === 'string'
+        ? String(b.attachment_filename ?? b.attachmentFilename).trim()
+        : undefined;
       const questionCount = b.question_count ?? b.questionCount;
       const retestCount = b.retest_count ?? b.retestCount;
 
@@ -168,8 +177,8 @@ export function createApp({
       if (!Number.isInteger(grade) || grade < 1 || grade > 12) {
         errors.push({ field: 'grade', message: 'Sınıf düzeyi 1–12 arası tam sayı olmalı.' });
       }
-      if (!objectiveText && !pdfBase64) {
-        errors.push({ field: 'objective_text', message: 'Kazanım metni yazın veya bir PDF dosyası ekleyin.' });
+      if (!objectiveText && !pdfBase64 && !attachmentBase64) {
+        errors.push({ field: 'objective_text', message: 'Kazanım metni yazın veya bir kaynak dosyası (PDF, fotoğraf, DOCX) ekleyin.' });
       }
       if (errors.length) throw new HttpError(400, 'Kazanım üretim bilgileri geçersiz.', errors);
 
@@ -180,6 +189,9 @@ export function createApp({
         objectiveText,
         pdfBase64,
         pdfFilename,
+        attachmentBase64,
+        attachmentMimeType,
+        attachmentFilename,
         questionCount: questionCount !== undefined ? Number(questionCount) : 6,
         retestCount: retestCount !== undefined ? Number(retestCount) : 3,
       });
