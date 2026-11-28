@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+/* A4 Yazdırma Şablonu — ağır PDF kütüphanesi olmadan tarayıcıdan temiz çıktı */
+@page {
+  size: A4 portrait;
+  margin: 10mm 12mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 10.5pt;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+  }
+
+  .print-question {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+
+/* Ekranda A4 önizleme çerçevesi */
+.print-sheet {
+  width: 100%;
+  max-width: 210mm;
+  margin-inline: auto;
+  background: #ffffff;
+}
