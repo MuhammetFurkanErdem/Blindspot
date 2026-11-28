@@ -15,6 +15,11 @@ type Route =
 type Theme = 'light' | 'dark';
 type StepPage = 'print' | 'enter' | 'dashboard' | 'retest';
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
 function parseHash(hash: string): Route {
   if (hash === '#/objectives/new') return { page: 'new-objective' };
   const m = /^#\/tickets\/(\d+)\/(print|enter|dashboard|retest)$/.exec(hash);
@@ -157,6 +162,8 @@ export function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
 
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+
   useEffect(() => {
     const onHash = () => setRoute(parseHash(window.location.hash));
     window.addEventListener('hashchange', onHash);
@@ -164,8 +171,24 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', theme === 'dark');
+    const meta = document.getElementById('theme-color-meta');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0B0F17' : '#F6F7F9');
     try {
       localStorage.setItem('kornokta-theme', theme);
     } catch {
@@ -193,6 +216,13 @@ export function App() {
   };
 
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === 'accepted') setInstallPrompt(null);
+  };
 
   const showSteps = route.page !== 'home' && route.page !== 'new-objective';
   const activeStepIdx = showSteps ? Math.max(0, STEPS.findIndex((s) => s.page === route.page)) : 0;
@@ -249,25 +279,41 @@ export function App() {
             )}
           </div>
 
-          {/* Sağ: 40x40 yuvarlak liquid glass tema tuşu (.btn-icon) */}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Açık moda geç' : 'Koyu moda geç'}
-            title={theme === 'dark' ? 'Açık moda geç' : 'Koyu moda geç'}
-            className="btn-icon justify-self-end"
-          >
-            {theme === 'dark' ? (
-              <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-              </svg>
+          {/* Sağ: (varsa) PWA yükle tuşu + 40x40 yuvarlak liquid glass tema tuşu (.btn-icon) */}
+          <div className="flex items-center gap-2 justify-self-end">
+            {installPrompt && (
+              <button
+                type="button"
+                onClick={() => void handleInstallPwa()}
+                aria-label="Uygulamayı ana ekrana yükle"
+                title="Uygulamayı Yükle"
+                className="btn-icon"
+              >
+                <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 3v12m0 0-4-4m4 4 4-4" />
+                  <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+                </svg>
+              </button>
             )}
-          </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Açık moda geç' : 'Koyu moda geç'}
+              title={theme === 'dark' ? 'Açık moda geç' : 'Koyu moda geç'}
+              className="btn-icon"
+            >
+              {theme === 'dark' ? (
+                <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                </svg>
+              )}
+            </button>
+          </div>
         </div>
       </header>
 

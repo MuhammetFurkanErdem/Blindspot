@@ -8,3 +8,12 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>
 );
+
+// Üretimde PWA Service Worker kaydı (geliştirmede Vite HMR'yi etkilemez)
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+      // Service Worker kaydı desteklenmiyorsa veya reddedildiyse sessizce geç
+    });
+  });
+}

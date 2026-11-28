@@ -72,6 +72,14 @@ if (distDir) {
     express.static(distDir, {
       index: false,
       maxAge: IS_PROD ? '1h' : 0,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+        if (filePath.endsWith('.webmanifest')) {
+          res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+        }
+      },
     })
   );
   app.get(/^\/(?!api(?:\/|$)).*/, (_req, res) => {
