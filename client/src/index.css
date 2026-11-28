@@ -242,6 +242,14 @@
     font-size: 0.75rem;
   }
 
+  /* Sayfa üst çubuğu tek boy aksiyon tuşu (tüm sayfalarda eşit 40px yükseklik) */
+  .btn-bar {
+    height: 2.5rem; /* 40px */
+    padding-inline: 1rem;
+    font-size: 0.8125rem; /* 13px */
+    white-space: nowrap;
+  }
+
   /* Yükleniyor durumu: tuş genişliği sıçramadan iç spinner + hafif soluk etiket */
   [data-loading='true'] {
     pointer-events: none;

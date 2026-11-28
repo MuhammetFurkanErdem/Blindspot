@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { api, type RetestPayload } from '../api.js';
 import { PrintableSheet } from '../components/PrintableSheet.js';
-import { ChevronLeft, IosSwitch } from '../components/IosControls.js';
+import { IosSwitch } from '../components/IosControls.js';
+import { PageHeader } from '../components/PageHeader.js';
 
 interface Props {
   ticketId: number;
   navigate: (hash: string) => void;
 }
 
-export function RetestPrintPage({ ticketId, navigate }: Props) {
+export function RetestPrintPage({ ticketId }: Props) {
   const [data, setData] = useState<RetestPayload | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,62 +55,48 @@ export function RetestPrintPage({ ticketId, navigate }: Props) {
 
   return (
     <div className="space-y-5">
-      <div className="no-print ios-card mx-auto w-full max-w-[794px] space-y-4">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <div className="text-base font-bold text-slate-950 dark:text-white">
-              Tekrar Kâğıdı (2 Gün Sonra) · {data.items.length} Soru
-            </div>
-            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-              Planlanan tarih: <strong className="text-slate-900 dark:text-white">{scheduledDate}</strong> · Doğrudan
-              yazdırabilir veya PDF olarak kaydedebilirsin.
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-            <button
-              type="button"
-              onClick={() => navigate(`#/tickets/${ticketId}/dashboard`)}
-              className="btn-glass w-full sm:w-auto"
-            >
-              <ChevronLeft />
-              <span>Sonuçlara Dön</span>
-            </button>
+      <PageHeader
+        noPrint
+        eyebrow={`${data.objective.grade}. Sınıf ${data.objective.subject} · ${data.objective.code}`}
+        title={`${data.ticket.classLabel} — Tekrar Kâğıdı`}
+        meta={`${data.items.length} Soru · ${scheduledDate}`}
+        actions={
+          <>
             <IosSwitch
               label="Cevap Anahtarı"
               checked={showKey}
               onChange={setShowKey}
-              className="w-full sm:w-auto"
+              className="min-h-10 px-2 py-0 [&_span]:text-[13px]"
             />
             <button
               type="button"
               onClick={() => window.print()}
-              className="btn-primary w-full sm:w-auto"
+              className="btn-primary btn-bar"
             >
-              Yazdır / PDF Kaydet
+              Yazdır / PDF
             </button>
-          </div>
-        </div>
-
-        {/* Bu tekrarda sınanan yanılgılar */}
-        {data.reason === 'oncelik' && data.targetMisconceptions.length > 0 && (
-          <div className="border-t border-slate-200/80 pt-3.5 dark:border-white/10">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Bu tekrarda sınanan yanılgılar
+          </>
+        }
+        footer={
+          data.reason === 'oncelik' && data.targetMisconceptions.length > 0 ? (
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Sınanan yanılgılar
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {data.targetMisconceptions.map((m) => (
+                  <span
+                    key={m.id}
+                    className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-medium text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200"
+                  >
+                    {m.title}
+                  </span>
+                ))}
+              </div>
             </div>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {data.targetMisconceptions.map((m) => (
-                <span
-                  key={m.id}
-                  className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-medium text-rose-900 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-200"
-                >
-                  {m.title}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
+          ) : undefined
+        }
+      />
 
       <div className="mx-auto w-full max-w-[794px] rounded-2xl shadow-[0_12px_36px_rgba(15,23,42,0.1)] dark:shadow-[0_14px_40px_rgba(0,0,0,0.45)] print:rounded-none print:shadow-none">
         <PrintableSheet

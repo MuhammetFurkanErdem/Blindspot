@@ -3,6 +3,7 @@ import { api, type TicketAnalytics } from '../api.js';
 import type { MatrixCellState, ResponseState } from '../../../shared/types.js';
 import type { SuggestKind, SuggestResult } from '../../../server/ai.js';
 import { BtnSpinner, ChevronRight, IosSegmentedControl } from '../components/IosControls.js';
+import { PageHeader } from '../components/PageHeader.js';
 
 interface Props {
   ticketId: number;
@@ -135,35 +136,30 @@ export function DashboardPage({ ticketId, navigate }: Props) {
   const { summary } = data;
 
   return (
-    <div className="space-y-6">
-      {/* Başlık + Aksiyonlar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            {data.objective.grade}. Sınıf {data.objective.subject} · {data.objective.code}
-          </div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            {data.ticket.classLabel} — Sonuçlar
-          </h1>
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <button
-            type="button"
-            onClick={() => navigate(`#/tickets/${ticketId}/enter`)}
-            className="btn-glass w-full sm:w-auto"
-          >
-            Yanıtları Düzenle
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate(`#/tickets/${ticketId}/retest`)}
-            className="btn-primary w-full sm:w-auto"
-          >
-            <span>Tekrar Kâğıdını Hazırla (PDF)</span>
-            <ChevronRight />
-          </button>
-        </div>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow={`${data.objective.grade}. Sınıf ${data.objective.subject} · ${data.objective.code}`}
+        title={`${data.ticket.classLabel} — Sonuçlar`}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => navigate(`#/tickets/${ticketId}/enter`)}
+              className="btn-glass btn-bar"
+            >
+              Yanıtları Düzenle
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate(`#/tickets/${ticketId}/retest`)}
+              className="btn-primary btn-bar"
+            >
+              <span>Tekrar Kâğıdı</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </>
+        }
+      />
 
       {/* 4 Özet Metrik Kartı — mobilde 2×2, masaüstünde 4×1 */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
