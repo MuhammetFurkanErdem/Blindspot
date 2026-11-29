@@ -713,3 +713,42 @@ describe('API: Cevap Anahtarı Güncelleme (PUT /objectives/:id/answer-key & PAT
     expect(patchMissing.status).toBe(404);
   });
 });
+
+describe('API: Kazanım Kaldırma (DELETE /api/objectives/:id)', () => {
+  it('kazanımı ve bağlı tüm bilet, yanıt, tekrar kâğıdı, soru ve yanılgı kayıtlarını atomik olarak siler', async () => {
+    const ctx = setup();
+    const conf = await request(ctx.app).post('/api/objectives/confirm').send({
+      draft: structuredClone(FALLBACK_PRESSURE_DRAFT),
+      classLabel: '8-C',
+      studentCount: 15,
+    });
+    expect(conf.status).toBe(201);
+    const objId = conf.body.objectiveId as string;
+    const ticketId = conf.body.ticket.id as number;
+
+    const detail = await request(ctx.app).get(`/api/tickets/${ticketId}`);
+    const firstItemId = detail.body.items[0].id as string;
+    await request(ctx.app)
+      .post(`/api/tickets/${ticketId}/responses`)
+      .send({ responses: [{ studentNo: 1, itemId: firstItemId, option: 'A', confidence: 3 }] });
+    await request(ctx.app).get(`/api/tickets/${ticketId}/retest`);
+
+    const del = await request(ctx.app).delete(`/api/objectives/${encodeURIComponent(objId)}`);
+    expect(del.status).toBe(200);
+    expect(del.body).toEqual({ ok: true, deletedId: objId, deletedTickets: 1 });
+
+    // Kazanım, bilet ve bağlı tüm alt kayıtlar temizlenmiş olmalı
+    const checkObj = await request(ctx.app).get(`/api/objectives/${encodeURIComponent(objId)}`);
+    expect(checkObj.status).toBe(404);
+    const checkTicket = await request(ctx.app).get(`/api/tickets/${ticketId}`);
+    expect(checkTicket.status).toBe(404);
+
+    // Seed kazanımı (MAT6-KESIR) etkilenmemiş olmalı
+    const list = await request(ctx.app).get('/api/objectives');
+    expect(list.body.map((o: { id: string }) => o.id)).toEqual(['MAT6-KESIR']);
+
+    // Olmayan kazanım → 404
+    const delMissing = await request(ctx.app).delete('/api/objectives/OLMAYAN-OBJ');
+    expect(delMissing.status).toBe(404);
+  });
+});

@@ -154,6 +154,27 @@ export function deleteTicket(db: DB, id: number): boolean {
   });
 }
 
+/** Kazanımı ve bağlı tüm bilet, yanıt, tekrar kâğıdı, soru, şık ve yanılgı kayıtlarını atomik olarak siler. */
+export function deleteObjective(db: DB, id: string): { deleted: boolean; deletedTickets: number } {
+  return tx(db, () => {
+    db.prepare('DELETE FROM retests WHERE ticket_id IN (SELECT id FROM tickets WHERE objective_id = ?)').run(id);
+    db.prepare(
+      `DELETE FROM responses
+       WHERE ticket_id IN (SELECT id FROM tickets WHERE objective_id = ?)
+          OR item_id IN (SELECT id FROM items WHERE objective_id = ?)`
+    ).run(id, id);
+    const ticketRes = db.prepare('DELETE FROM tickets WHERE objective_id = ?').run(id);
+    db.prepare('DELETE FROM options WHERE item_id IN (SELECT id FROM items WHERE objective_id = ?)').run(id);
+    db.prepare('DELETE FROM items WHERE objective_id = ?').run(id);
+    db.prepare('DELETE FROM misconceptions WHERE objective_id = ?').run(id);
+    const objRes = db.prepare('DELETE FROM objectives WHERE id = ?').run(id);
+    return {
+      deleted: Number(objRes.changes) > 0,
+      deletedTickets: Number(ticketRes.changes),
+    };
+  });
+}
+
 export function listTickets(db: DB) {
   const rows = db
     .prepare(

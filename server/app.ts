@@ -78,6 +78,13 @@ export function createApp({
     res.json({ ...o, misconceptions: repo.getMisconceptions(db, o.id), items: repo.getItems(db, o.id) });
   });
 
+  api.delete('/objectives/:id', (req, res) => {
+    const id = req.params.id;
+    const { deleted, deletedTickets } = repo.deleteObjective(db, id);
+    if (!deleted) throw new HttpError(404, 'Kazanım bulunamadı.');
+    res.json({ ok: true, deletedId: id, deletedTickets });
+  });
+
   api.get('/objectives/:id/demo-class', (req, res) => {
     const o = repo.getObjective(db, req.params.id);
     if (!o) throw new HttpError(404, 'Kazanım bulunamadı.');

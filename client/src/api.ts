@@ -68,6 +68,10 @@ async function req<T>(url: string, init?: RequestInit & { timeoutMs?: number }):
 
 export const api = {
   listObjectives: () => req<ObjectiveSummary[]>('/api/objectives'),
+  deleteObjective: (id: string) =>
+    req<{ ok: boolean; deletedId: string; deletedTickets: number }>(`/api/objectives/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
   getDemoClass: (objectiveId: string) =>
     req<{ studentCount: number; responses: ResponseRecord[] }>(`/api/objectives/${encodeURIComponent(objectiveId)}/demo-class`),
   listTickets: () => req<TicketListItem[]>('/api/tickets'),

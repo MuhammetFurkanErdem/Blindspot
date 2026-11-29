@@ -19,6 +19,8 @@ export function HomePage({ navigate }: Props) {
   const [openingDemo, setOpeningDemo] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [confirmDeleteObjId, setConfirmDeleteObjId] = useState<string | null>(null);
+  const [deletingObjId, setDeletingObjId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -115,7 +117,27 @@ export function HomePage({ navigate }: Props) {
     }
   }
 
+  async function handleDeleteObjective(id: string) {
+    setError(null);
+    setDeletingObjId(id);
+    try {
+      await api.deleteObjective(id);
+      setObjectives((prev) => {
+        const next = prev.filter((o) => o.id !== id);
+        setObjectiveId((cur) => (cur === id ? (next[0]?.id ?? '') : cur));
+        return next;
+      });
+      setTickets((prev) => prev.filter((t) => t.objectiveId !== id));
+      setConfirmDeleteObjId((cur) => (cur === id ? null : cur));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Kazanım kaldırılamadı.');
+    } finally {
+      setDeletingObjId(null);
+    }
+  }
+
   const selectedObj = objectives.find((o) => o.id === objectiveId);
+  const linkedTicketCount = selectedObj ? tickets.filter((t) => t.objectiveId === selectedObj.id).length : 0;
   const hasDemoTicket = tickets.some(
     (t) => t.classLabel === DEMO_CLASS_LABEL || t.classLabel.toLocaleLowerCase('tr-TR').includes('demo')
   );
@@ -174,21 +196,72 @@ export function HomePage({ navigate }: Props) {
                 <IosSelect
                   id="objective"
                   value={objectiveId}
-                  onChange={(e) => setObjectiveId(e.target.value)}
+                  onChange={(e) => {
+                    setObjectiveId(e.target.value);
+                    setConfirmDeleteObjId(null);
+                  }}
                   disabled={loading || objectives.length === 0}
                 >
-                  {objectives.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.grade}. Sınıf {o.subject} · {o.code} — {o.title}
-                    </option>
-                  ))}
+                  {objectives.length === 0 ? (
+                    <option value="">Kayıtlı kazanım yok</option>
+                  ) : (
+                    objectives.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.grade}. Sınıf {o.subject} · {o.code} — {o.title}
+                      </option>
+                    ))
+                  )}
                 </IosSelect>
               </div>
-              {selectedObj && (
-                <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
-                  {selectedObj.diagnosticCount} soru · {selectedObj.misconceptionCount} sık yanılgı ·{' '}
-                  {selectedObj.transferCount} tekrar sorusu
-                </p>
+              {selectedObj ? (
+                confirmDeleteObjId === selectedObj.id ? (
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs dark:border-rose-500/30 dark:bg-rose-950/40">
+                    <span className="font-medium text-rose-900 dark:text-rose-200">
+                      Bu kazanım kaldırılsın mı?
+                      {linkedTicketCount > 0 && ` Bağlı ${linkedTicketCount} quiz de silinir.`}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={deletingObjId === selectedObj.id}
+                        onClick={() => setConfirmDeleteObjId(null)}
+                        className="btn-glass btn-sm"
+                      >
+                        İptal
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingObjId === selectedObj.id}
+                        data-loading={deletingObjId === selectedObj.id ? 'true' : undefined}
+                        onClick={() => void handleDeleteObjective(selectedObj.id)}
+                        className="btn-tinted btn-sm"
+                      >
+                        {deletingObjId === selectedObj.id && <BtnSpinner />}
+                        <span className="btn-label">Kaldır</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
+                    <p>
+                      {selectedObj.diagnosticCount} soru · {selectedObj.misconceptionCount} sık yanılgı ·{' '}
+                      {selectedObj.transferCount} tekrar sorusu
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteObjId(selectedObj.id)}
+                      className="font-semibold text-rose-600 transition-colors hover:text-rose-700 hover:underline dark:text-rose-400 dark:hover:text-rose-300"
+                    >
+                      Kazanımı Kaldır
+                    </button>
+                  </div>
+                )
+              ) : (
+                !loading && (
+                  <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                    Kayıtlı kazanım bulunmuyor. Sağ üstten <strong>Yeni Kazanım</strong> ekleyebilirsiniz.
+                  </p>
+                )
               )}
             </div>
 
