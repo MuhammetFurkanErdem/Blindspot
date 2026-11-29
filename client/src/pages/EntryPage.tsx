@@ -369,13 +369,14 @@ export function EntryPage({ ticketId, navigate }: Props) {
       <PageHeader
         eyebrow={`${data.objective.grade}. Sınıf ${data.objective.subject} · ${data.objective.code}`}
         title={`${data.ticket.classLabel} — Cevap Girişi`}
+        mobileColumns={2}
         actions={
           <>
             <button
               type="button"
               onClick={() => setOmrOpen(true)}
               disabled={saving}
-              className="btn-tinted btn-bar"
+              className="btn-tinted btn-bar w-full lg:w-auto"
             >
               <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
@@ -388,7 +389,7 @@ export function EntryPage({ ticketId, navigate }: Props) {
               onClick={loadDemoClass}
               disabled={loadingDemo || saving}
               data-loading={loadingDemo ? 'true' : undefined}
-              className="btn-glass btn-bar"
+              className="btn-glass btn-bar w-full lg:w-auto"
             >
               {loadingDemo && <BtnSpinner />}
               <span className="btn-label">Demo Yükle</span>
@@ -397,7 +398,7 @@ export function EntryPage({ ticketId, navigate }: Props) {
               type="button"
               onClick={() => save(false)}
               disabled={saving || invalidTotal > 0}
-              className="btn-glass btn-bar"
+              className="btn-glass btn-bar w-full lg:w-auto"
             >
               Kaydet
             </button>
@@ -406,7 +407,7 @@ export function EntryPage({ ticketId, navigate }: Props) {
               onClick={() => save(true)}
               disabled={saving || invalidTotal > 0}
               data-loading={saving ? 'true' : undefined}
-              className="btn-primary btn-bar"
+              className="btn-primary btn-bar w-full lg:w-auto"
             >
               {saving && <BtnSpinner />}
               <span className="btn-label">Sonuçlara Geç</span>

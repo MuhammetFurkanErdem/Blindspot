@@ -140,19 +140,20 @@ export function DashboardPage({ ticketId, navigate }: Props) {
       <PageHeader
         eyebrow={`${data.objective.grade}. Sınıf ${data.objective.subject} · ${data.objective.code}`}
         title={`${data.ticket.classLabel} — Sonuçlar`}
+        mobileColumns={2}
         actions={
           <>
             <button
               type="button"
               onClick={() => navigate(`#/tickets/${ticketId}/enter`)}
-              className="btn-glass btn-bar"
+              className="btn-glass btn-bar w-full lg:w-auto"
             >
               Yanıtları Düzenle
             </button>
             <button
               type="button"
               onClick={() => navigate(`#/tickets/${ticketId}/retest`)}
-              className="btn-primary btn-bar"
+              className="btn-primary btn-bar w-full lg:w-auto"
             >
               <span>Tekrar Kâğıdı</span>
               <ChevronRight className="h-3.5 w-3.5" />

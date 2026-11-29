@@ -48,18 +48,21 @@ export function PrintTicketPage({ ticketId, navigate }: Props) {
         eyebrow={`${data.objective.grade}. Sınıf ${data.objective.subject} · ${data.objective.code}`}
         title={`${data.ticket.classLabel} — Kısa Quiz`}
         meta={`${data.items.length} Soru`}
+        mobileColumns={2}
+        toggle={
+          <IosSwitch
+            label="Cevap Anahtarı"
+            checked={showKey}
+            onChange={setShowKey}
+            className="min-h-10 w-full px-0 py-0 lg:w-auto [&_span]:text-[13px]"
+          />
+        }
         actions={
           <>
-            <IosSwitch
-              label="Cevap Anahtarı"
-              checked={showKey}
-              onChange={setShowKey}
-              className="min-h-10 px-2 py-0 [&_span]:text-[13px]"
-            />
             <button
               type="button"
               onClick={() => navigate(`#/tickets/${ticketId}/enter`)}
-              className="btn-tinted btn-bar"
+              className="btn-tinted btn-bar w-full lg:w-auto"
             >
               <span>Cevapları Gir</span>
               <ChevronRight className="h-3.5 w-3.5" />
@@ -67,7 +70,7 @@ export function PrintTicketPage({ ticketId, navigate }: Props) {
             <button
               type="button"
               onClick={() => window.print()}
-              className="btn-primary btn-bar"
+              className="btn-primary btn-bar w-full lg:w-auto"
             >
               Yazdır / PDF
             </button>

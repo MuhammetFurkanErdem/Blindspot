@@ -60,22 +60,23 @@ export function RetestPrintPage({ ticketId }: Props) {
         eyebrow={`${data.objective.grade}. Sınıf ${data.objective.subject} · ${data.objective.code}`}
         title={`${data.ticket.classLabel} — Tekrar Kâğıdı`}
         meta={`${data.items.length} Soru · ${scheduledDate}`}
+        mobileColumns={1}
+        toggle={
+          <IosSwitch
+            label="Cevap Anahtarı"
+            checked={showKey}
+            onChange={setShowKey}
+            className="min-h-10 w-full px-0 py-0 lg:w-auto [&_span]:text-[13px]"
+          />
+        }
         actions={
-          <>
-            <IosSwitch
-              label="Cevap Anahtarı"
-              checked={showKey}
-              onChange={setShowKey}
-              className="min-h-10 px-2 py-0 [&_span]:text-[13px]"
-            />
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="btn-primary btn-bar"
-            >
-              Yazdır / PDF
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="btn-primary btn-bar w-full lg:w-auto"
+          >
+            Yazdır / PDF
+          </button>
         }
         footer={
           data.reason === 'oncelik' && data.targetMisconceptions.length > 0 ? (
