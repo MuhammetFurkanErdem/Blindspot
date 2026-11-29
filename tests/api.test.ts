@@ -600,3 +600,116 @@ describe('API: Anında Optik Kâğıt Tarama (/api/ai/scan-sheet)', () => {
     expect(res.body.error).toBe('Servis meşgul');
   });
 });
+
+describe('API: Cevap Anahtarı Güncelleme (PUT /objectives/:id/answer-key & PATCH /items/:id/answer-key)', () => {
+  it('doğru şık değiştirildiğinde options tablosunu günceller ve analytics yeni anahtara göre yeniden hesaplanır', async () => {
+    const ctx = setup();
+    const ticketRes = await request(ctx.app)
+      .post('/api/tickets')
+      .send({ objectiveId: 'MAT6-KESIR', classLabel: '6-C', studentCount: 10 });
+    expect(ticketRes.status).toBe(201);
+    const ticketId = ticketRes.body.id as number;
+
+    // D1'in başlangıç doğru şıkkı B, A ise M1 yanılgısıdır
+    await request(ctx.app)
+      .post(`/api/tickets/${ticketId}/responses`)
+      .send({
+        responses: [
+          { studentNo: 1, itemId: 'D1', option: 'B', confidence: 3 },
+          { studentNo: 2, itemId: 'D1', option: 'A', confidence: 3 },
+        ],
+      });
+
+    const before = await request(ctx.app).get(`/api/tickets/${ticketId}/analytics`);
+    expect(before.status).toBe(200);
+    expect(before.body.summary.correctRate).toBe(0.5);
+    expect(before.body.summary.blindSpotRate).toBe(0.5);
+    expect(before.body.students.find((s: { studentNo: number }) => s.studentNo === 1)).toMatchObject({
+      correct: 1,
+      blindSpots: 0,
+    });
+    expect(before.body.students.find((s: { studentNo: number }) => s.studentNo === 2)).toMatchObject({
+      correct: 0,
+      blindSpots: 1,
+    });
+
+    // D1 doğru şıkkını A olarak güncelle
+    const putRes = await request(ctx.app)
+      .put('/api/objectives/MAT6-KESIR/answer-key')
+      .send({ updates: [{ itemId: 'D1', correctOptionLabel: 'A' }] });
+    expect(putRes.status).toBe(200);
+    expect(putRes.body.ok).toBe(true);
+    expect(putRes.body.updatedCount).toBe(1);
+
+    // SQLite options tablosunu doğrudan doğrula
+    const rows = ctx.db
+      .prepare('SELECT label, is_correct, misconception_id FROM options WHERE item_id = ? ORDER BY label')
+      .all('D1') as { label: string; is_correct: number; misconception_id: string | null }[];
+    expect(rows.find((r) => r.label === 'A')).toEqual({ label: 'A', is_correct: 1, misconception_id: null });
+    expect(rows.filter((r) => r.label !== 'A').every((r) => Number(r.is_correct) === 0)).toBe(true);
+
+    // Analytics yeni anahtara göre dönmeli: #2 doğru+emin, #1 yanlış+emin (kör nokta)
+    const afterPut = await request(ctx.app).get(`/api/tickets/${ticketId}/analytics`);
+    expect(afterPut.status).toBe(200);
+    expect(afterPut.body.students.find((s: { studentNo: number }) => s.studentNo === 1)).toMatchObject({
+      correct: 0,
+      blindSpots: 1,
+    });
+    expect(afterPut.body.students.find((s: { studentNo: number }) => s.studentNo === 2)).toMatchObject({
+      correct: 1,
+      blindSpots: 0,
+    });
+
+    // Tekil PATCH ile doğru şıkkı C yap → iki öğrenci de artık yanlış+emin → correctRate 0, blindSpotRate 1
+    const patchRes = await request(ctx.app)
+      .patch('/api/items/D1/answer-key')
+      .send({ correctOptionLabel: 'C' });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.correctOptionLabel).toBe('C');
+
+    const afterPatch = await request(ctx.app).get(`/api/tickets/${ticketId}/analytics`);
+    expect(afterPatch.status).toBe(200);
+    expect(afterPatch.body.summary.correctRate).toBe(0);
+    expect(afterPatch.body.summary.blindSpotRate).toBe(1);
+    expect(afterPatch.body.summary.stateCounts.WRONG_SURE).toBe(2);
+  });
+
+  it('geçersiz objectiveId, itemId veya şık harfini 400/404 ile reddeder ve atomik kalır', async () => {
+    const ctx = setup();
+
+    const noObj = await request(ctx.app)
+      .put('/api/objectives/YOK-OBJ/answer-key')
+      .send({ updates: [{ itemId: 'D1', correctOptionLabel: 'A' }] });
+    expect(noObj.status).toBe(404);
+
+    const emptyUpdates = await request(ctx.app)
+      .put('/api/objectives/MAT6-KESIR/answer-key')
+      .send({ updates: [] });
+    expect(emptyUpdates.status).toBe(400);
+
+    const badLabel = await request(ctx.app)
+      .put('/api/objectives/MAT6-KESIR/answer-key')
+      .send({ updates: [{ itemId: 'D1', correctOptionLabel: 'E' }] });
+    expect(badLabel.status).toBe(400);
+
+    // İlk kayıt geçerli ama ikinci itemId geçersiz → transaction geri alınmalı (D1 hâlâ B kalmalı)
+    const badItem = await request(ctx.app)
+      .put('/api/objectives/MAT6-KESIR/answer-key')
+      .send({
+        updates: [
+          { itemId: 'D1', correctOptionLabel: 'A' },
+          { itemId: 'OLMAYAN-SORU', correctOptionLabel: 'C' },
+        ],
+      });
+    expect(badItem.status).toBe(404);
+    const d1Correct = ctx.db
+      .prepare('SELECT label FROM options WHERE item_id = ? AND is_correct = 1')
+      .get('D1') as { label: string };
+    expect(d1Correct.label).toBe('B');
+
+    const patchMissing = await request(ctx.app)
+      .patch('/api/items/OLMAYAN-SORU/answer-key')
+      .send({ correctOptionLabel: 'A' });
+    expect(patchMissing.status).toBe(404);
+  });
+});

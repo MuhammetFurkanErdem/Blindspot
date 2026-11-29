@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import type { Item, Objective, Ticket } from '../../../shared/types.js';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Item, Objective, OptionLabel, Ticket } from '../../../shared/types.js';
 import { OpticalForm } from './OpticalForm.js';
 
 interface Props {
@@ -10,8 +10,12 @@ interface Props {
   items: Item[];
   dateLabel?: string;
   showAnswerKey?: boolean;
+  editingAnswerKey?: boolean;
+  draftAnswers?: Record<string, OptionLabel>;
+  onSelectAnswer?: (itemId: string, label: OptionLabel) => void;
 }
 
+const OPTION_LABELS: OptionLabel[] = ['A', 'B', 'C', 'D'];
 const A4_PREVIEW_PX = 794; // 210mm @ 96dpi
 
 /**
@@ -27,11 +31,29 @@ export function PrintableSheet({
   items,
   dateLabel,
   showAnswerKey = false,
+  editingAnswerKey = false,
+  draftAnswers,
+  onSelectAnswer,
 }: Props) {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const sheetRef = useRef<HTMLElement | null>(null);
   const [scale, setScale] = useState(1);
   const [scaledHeight, setScaledHeight] = useState<number | undefined>(undefined);
+
+  const effectiveItems = useMemo(() => {
+    if (!editingAnswerKey || !draftAnswers) return items;
+    return items.map((item) => {
+      const selected = draftAnswers[item.id];
+      if (!selected) return item;
+      return {
+        ...item,
+        options: item.options.map((opt) => ({
+          ...opt,
+          isCorrect: opt.label === selected,
+        })),
+      };
+    });
+  }, [items, editingAnswerKey, draftAnswers]);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -54,7 +76,7 @@ export function PrintableSheet({
     ro.observe(frame);
     ro.observe(sheet);
     return () => ro.disconnect();
-  }, [items.length, showAnswerKey, subtitle]);
+  }, [items.length, showAnswerKey, editingAnswerKey, subtitle]);
 
   const dateText =
     dateLabel ??
@@ -126,60 +148,117 @@ export function PrintableSheet({
 
           {/* Sorular — klasik, çerçevesiz, yüksek okunabilirlikli sınav düzeni */}
           <ol className="mt-2 divide-y divide-slate-200">
-            {items.map((item, idx) => (
-              <li key={item.id} className="print-question py-2">
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-[12px] font-semibold leading-snug text-slate-950">
-                    <span className="mr-1.5 font-bold">{idx + 1}.</span>
-                    {item.stem}
-                  </p>
-                  {showAnswerKey && (
-                    <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
-                      {item.id} · {item.context}
-                    </span>
-                  )}
-                </div>
-
-                {item.figureSvg && (
-                  <div
-                    className="my-1.5 flex justify-center [&>svg]:max-h-16 [&>svg]:w-auto"
-                    dangerouslySetInnerHTML={{ __html: item.figureSvg }}
-                  />
-                )}
-
-                {/* 2 sütunlu kompakt şıklar */}
-                <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-0.5">
-                  {item.options.map((opt) => (
-                    <div
-                      key={opt.label}
-                      className={`flex items-baseline gap-1.5 rounded px-1 py-0.5 text-[11px] leading-snug ${
-                        showAnswerKey && opt.isCorrect ? 'bg-emerald-50 font-semibold text-emerald-950' : 'text-slate-900'
-                      }`}
-                    >
-                      <span
-                        className={`shrink-0 font-bold ${
-                          showAnswerKey && opt.isCorrect ? 'text-emerald-800' : 'text-slate-900'
-                        }`}
-                      >
-                        {opt.label})
-                      </span>
-                      <span>
-                        {opt.text}
-                        {showAnswerKey && opt.misconceptionId && (
-                          <span className="ml-1 rounded bg-rose-100 px-1 text-[9.5px] font-semibold text-rose-800">
-                            {opt.misconceptionId}
-                          </span>
-                        )}
-                      </span>
+            {effectiveItems.map((item, idx) => {
+              const activeCorrect = item.options.find((o) => o.isCorrect)?.label;
+              return (
+                <li key={item.id} className="print-question py-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-[12px] font-semibold leading-snug text-slate-950">
+                      <span className="mr-1.5 font-bold">{idx + 1}.</span>
+                      {item.stem}
+                    </p>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {editingAnswerKey && onSelectAnswer && (
+                        <div
+                          role="group"
+                          aria-label={`Soru ${idx + 1} doğru şık seçici`}
+                          className="no-print print:hidden inline-flex items-center overflow-hidden rounded-md border border-slate-300 bg-slate-50"
+                        >
+                          {OPTION_LABELS.map((lbl) => {
+                            const selected = activeCorrect === lbl;
+                            return (
+                              <button
+                                key={lbl}
+                                type="button"
+                                aria-pressed={selected}
+                                onClick={() => onSelectAnswer(item.id, lbl)}
+                                className={`px-1.5 py-0.5 text-[10px] font-bold transition-colors ${
+                                  selected
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'text-slate-600 hover:bg-emerald-50 hover:text-emerald-900'
+                                }`}
+                              >
+                                {lbl}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {showAnswerKey && (
+                        <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                          {item.id} · {item.context}
+                        </span>
+                      )}
                     </div>
-                  ))}
-                </div>
-              </li>
-            ))}
+                  </div>
+
+                  {item.figureSvg && (
+                    <div
+                      className="my-1.5 flex justify-center [&>svg]:max-h-16 [&>svg]:w-auto"
+                      dangerouslySetInnerHTML={{ __html: item.figureSvg }}
+                    />
+                  )}
+
+                  {/* 2 sütunlu kompakt şıklar */}
+                  <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-0.5">
+                    {item.options.map((opt) => {
+                      const isCorrectShown = showAnswerKey && opt.isCorrect;
+                      const interactive = editingAnswerKey && Boolean(onSelectAnswer);
+                      return (
+                        <div
+                          key={opt.label}
+                          role={interactive ? 'button' : undefined}
+                          tabIndex={interactive ? 0 : undefined}
+                          aria-pressed={interactive ? opt.isCorrect : undefined}
+                          onClick={interactive ? () => onSelectAnswer?.(item.id, opt.label) : undefined}
+                          onKeyDown={
+                            interactive
+                              ? (e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    onSelectAnswer?.(item.id, opt.label);
+                                  }
+                                }
+                              : undefined
+                          }
+                          className={`flex items-baseline gap-1.5 rounded px-1 py-0.5 text-[11px] leading-snug transition-colors ${
+                            interactive ? 'cursor-pointer select-none' : ''
+                          } ${
+                            isCorrectShown
+                              ? interactive
+                                ? 'bg-emerald-100 font-semibold text-emerald-950 ring-1 ring-emerald-500/60 print:bg-emerald-50 print:ring-0'
+                                : 'bg-emerald-50 font-semibold text-emerald-950'
+                              : interactive
+                                ? 'text-slate-900 hover:bg-emerald-50/70'
+                                : 'text-slate-900'
+                          }`}
+                        >
+                          <span
+                            className={`shrink-0 font-bold ${
+                              isCorrectShown ? 'text-emerald-800' : 'text-slate-900'
+                            }`}
+                          >
+                            {opt.label})
+                          </span>
+                          <span>
+                            {opt.text}
+                            {showAnswerKey && !opt.isCorrect && opt.misconceptionId && (
+                              <span className="ml-1 rounded bg-rose-100 px-1 text-[9.5px] font-semibold text-rose-800">
+                                {opt.misconceptionId}
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </li>
+              );
+            })}
           </ol>
 
           {/* Optik Cevap Formu (OMR) */}
-          <OpticalForm items={items} showAnswerKey={showAnswerKey} />
+          <OpticalForm items={effectiveItems} showAnswerKey={showAnswerKey} />
 
           {/* İnce alt bilgi */}
           <footer className="mt-2 flex items-center justify-between pt-1 text-[9px] text-slate-500">

@@ -344,3 +344,79 @@ export function setAiCache(db: DB, cacheKey: string, responseJson: string) {
      VALUES (?, ?, CURRENT_TIMESTAMP)`
   ).run(cacheKey, responseJson);
 }
+
+// ——— Cevap Anahtarı Güncelleme ———
+export interface AnswerKeyUpdate {
+  itemId: string;
+  correctOptionLabel: OptionLabel;
+}
+
+export function getItemObjectiveId(db: DB, itemId: string): string | null {
+  const r = db.prepare('SELECT objective_id FROM items WHERE id = ?').get(itemId) as
+    | { objective_id: string }
+    | undefined;
+  return r ? r.objective_id : null;
+}
+
+/**
+ * Bir kazanıma ait bir veya daha fazla sorunun doğru şıkkını atomik transaction içinde günceller.
+ * Mevcut options CHECK kısıtını korur: yeni doğru şıkta is_correct=1, misconception_id=NULL olur;
+ * eski doğru şık yanlış hâle gelirken yeni doğru şıkkın yanılgı referansını devralır.
+ */
+export function updateAnswerKeys(
+  db: DB,
+  objectiveId: string,
+  updates: AnswerKeyUpdate[]
+): { updatedCount: number; items: Item[] } {
+  const itemStmt = db.prepare('SELECT id, target_misconception_id FROM items WHERE id = ? AND objective_id = ?');
+  const optsStmt = db.prepare('SELECT label, is_correct, misconception_id FROM options WHERE item_id = ?');
+  const firstMisRow = db
+    .prepare('SELECT id FROM misconceptions WHERE objective_id = ? ORDER BY id LIMIT 1')
+    .get(objectiveId) as { id: string } | undefined;
+  const setWrong = db.prepare(
+    'UPDATE options SET is_correct = 0, misconception_id = COALESCE(misconception_id, ?) WHERE item_id = ? AND label != ?'
+  );
+  const setCorrect = db.prepare(
+    'UPDATE options SET is_correct = 1, misconception_id = NULL WHERE item_id = ? AND label = ?'
+  );
+
+  return tx(db, () => {
+    let updatedCount = 0;
+    for (const u of updates) {
+      const itemRow = itemStmt.get(u.itemId, objectiveId) as
+        | { id: string; target_misconception_id: string | null }
+        | undefined;
+      if (!itemRow) {
+        throw Object.assign(new Error(`Soru bulunamadı: ${u.itemId}`), { code: 'ITEM_NOT_FOUND' });
+      }
+
+      const opts = optsStmt.all(u.itemId) as {
+        label: OptionLabel;
+        is_correct: number;
+        misconception_id: string | null;
+      }[];
+      const nextOpt = opts.find((o) => o.label === u.correctOptionLabel);
+      if (!nextOpt) {
+        throw Object.assign(new Error(`Şık bulunamadı: ${u.itemId} (${u.correctOptionLabel})`), {
+          code: 'OPTION_NOT_FOUND',
+        });
+      }
+
+      const alreadyOnlyCorrect =
+        Number(nextOpt.is_correct) === 1 && opts.filter((o) => Number(o.is_correct) === 1).length === 1;
+      if (alreadyOnlyCorrect) continue;
+
+      const fallbackMisId =
+        nextOpt.misconception_id ??
+        itemRow.target_misconception_id ??
+        opts.find((o) => o.misconception_id !== null)?.misconception_id ??
+        firstMisRow?.id ??
+        null;
+
+      setWrong.run(fallbackMisId, u.itemId, u.correctOptionLabel);
+      setCorrect.run(u.itemId, u.correctOptionLabel);
+      updatedCount++;
+    }
+    return { updatedCount, items: getItems(db, objectiveId) };
+  });
+}

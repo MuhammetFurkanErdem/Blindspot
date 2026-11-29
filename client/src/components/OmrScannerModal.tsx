@@ -2,9 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import { api } from '../api.js';
 import { BtnSpinner, IosSegmentedControl, IosSwitch } from './IosControls.js';
 import { decodeOmrImage, type OmrResult, type RgbaImage } from '../../../shared/omrEngine.js';
-import { renderSyntheticOmr, type SyntheticAnswer } from '../../../shared/omrSynthetic.js';
 import { formatCell } from '../../../shared/entryParser.js';
-import { OPTION_LABELS, type Confidence, type OptionLabel } from '../../../shared/types.js';
 import type { ScanSheetResult } from '../../../server/sheetScanner.js';
 
 export interface ScannedStudentRow {
@@ -77,17 +75,6 @@ function captureSource(
     rgba: { width, height, data: imgData.data },
     jpegBase64,
   };
-}
-
-function rgbaToJpegBase64(rgba: RgbaImage): string {
-  const c = document.createElement('canvas');
-  c.width = rgba.width;
-  c.height = rgba.height;
-  const ctx = c.getContext('2d')!;
-  ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba.data), rgba.width, rgba.height), 0, 0);
-  const dataUrl = c.toDataURL('image/jpeg', 0.82);
-  const comma = dataUrl.indexOf(',');
-  return comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
 }
 
 function fileToImage(file: File): Promise<HTMLImageElement> {
@@ -295,7 +282,6 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
   const [cameraOn, setCameraOn] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [simStudentNo, setSimStudentNo] = useState(1);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -633,29 +619,6 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
     pumpAiQueue();
   }
 
-  function runSimulatedScan() {
-    const no = Math.max(1, Math.min(studentCount, simStudentNo));
-    const answers: SyntheticAnswer[] = Array.from({ length: itemCount }, (_, i) => ({
-      option: OPTION_LABELS[(no + i * 2) % 4] as OptionLabel,
-      confidence: (((no + i) % 3) + 1) as Confidence,
-    }));
-    const rgba = renderSyntheticOmr({
-      studentNo: no,
-      answers,
-      rotateDeg: ((no % 5) - 2) * 1.1,
-      skewX: 0.02,
-      padding: 24,
-    });
-    const jpegBase64 = rgbaToJpegBase64(rgba);
-    const entry = buildOpticalEntry(`sim-${Date.now()}`, `Örnek Optik (#${no})`, rgba, jpegBase64, itemCount);
-    setScans((prev) => {
-      const next = [...prev, entry];
-      setActiveIdx(next.length - 1);
-      return next;
-    });
-    setSimStudentNo((prev) => (prev >= studentCount ? 1 : prev + 1));
-  }
-
   function updateActive(patch: Partial<Pick<ScanEntry, 'studentNo' | 'codes'>>) {
     setScans((prev) => prev.map((s, i) => (i === activeIdx ? { ...s, ...patch } : s)));
   }
@@ -780,10 +743,6 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
                   className="hidden"
                 />
               </label>
-
-              <button type="button" onClick={runSimulatedScan} className="btn-glass btn-sm">
-                Örnek Kâğıt (#{simStudentNo})
-              </button>
             </div>
           </div>
 

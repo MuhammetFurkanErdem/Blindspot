@@ -129,4 +129,12 @@ export const api = {
       transferCount: number;
       ticket: Ticket | null;
     }>('/api/objectives/confirm', { method: 'POST', body: JSON.stringify(body) }),
+  updateAnswerKey: (
+    objectiveId: string,
+    updates: { itemId: string; correctOptionLabel: OptionLabel }[]
+  ) =>
+    req<{ ok: boolean; objectiveId: string; updatedCount: number; items: Item[] }>(
+      `/api/objectives/${encodeURIComponent(objectiveId)}/answer-key`,
+      { method: 'PUT', body: JSON.stringify({ updates }) }
+    ),
 };

@@ -9,6 +9,8 @@ interface PageHeaderProps {
   meta?: string;
   /** İsteğe bağlı ayar anahtarı (mobilde tam genişlik kapsül satır, masaüstünde butonlarla aynı satırda) */
   toggle?: ReactNode;
+  /** İsteğe bağlı ikincil aksiyon (masaüstünde toggle'ın solunda, mobilde toggle'ın altında — toggle yerini kaydırmaz) */
+  leadingAction?: ReactNode;
   /** Aksiyon butonları */
   actions: ReactNode;
   /** Mobilde buton sütun sayısı (1: tam genişlik, 2: eşit 2 sütun / 2x2 ızgara) */
@@ -28,6 +30,7 @@ export function PageHeader({
   title,
   meta,
   toggle,
+  leadingAction,
   actions,
   mobileColumns = 2,
   footer,
@@ -52,12 +55,13 @@ export function PageHeader({
 
         <div className="flex flex-col gap-2.5 lg:shrink-0 lg:flex-row lg:items-center lg:gap-2">
           {toggle && (
-            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/90 px-3.5 py-0.5 lg:h-10 lg:rounded-full lg:px-3.5 lg:py-0 dark:border-white/10 dark:bg-slate-800/55">
+            <div className="order-1 rounded-2xl border border-slate-200/80 bg-slate-50/90 px-3.5 py-0.5 lg:order-2 lg:h-10 lg:rounded-full lg:px-3.5 lg:py-0 dark:border-white/10 dark:bg-slate-800/55">
               {toggle}
             </div>
           )}
+          {leadingAction && <div className="order-2 lg:order-1">{leadingAction}</div>}
           <div
-            className={`grid gap-2 ${
+            className={`order-3 grid gap-2 ${
               mobileColumns === 1 ? 'grid-cols-1' : 'grid-cols-2'
             } lg:flex lg:flex-nowrap lg:items-center`}
           >

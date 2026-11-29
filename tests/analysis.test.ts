@@ -548,4 +548,34 @@ describe('buildMaarifObservationNote — KVKK güvenli Maarif Süreç Gözlem No
     expect(note).toContain('zenginleştirme');
     expect(note).toContain('bir sonraki öğrenme çıktısına');
   });
+
+  it('misconceptionId = null olan yanlış şıkları çökmeden genel yanlış olarak işler', () => {
+    const nullMisItem: Item = {
+      id: 'INULL',
+      objectiveId: 'O',
+      kind: 'diagnostic',
+      position: 1,
+      context: 'Test',
+      stem: 'Test',
+      figureSvg: null,
+      targetMisconceptionId: null,
+      options: [
+        { label: 'A', text: 'A', isCorrect: true, misconceptionId: null },
+        { label: 'B', text: 'B', isCorrect: false, misconceptionId: null },
+        { label: 'C', text: 'C', isCorrect: false, misconceptionId: 'MA' },
+        { label: 'D', text: 'D', isCorrect: false, misconceptionId: 'MB' },
+      ],
+    };
+    const report = analyze({
+      items: [nullMisItem],
+      misconceptions: MS,
+      responses: [r(1, 'INULL', 'B', 3), r(2, 'INULL', 'A', 3)],
+    });
+    expect(report.summary.correctRate).toBe(0.5);
+    expect(report.summary.blindSpotRate).toBe(0.5);
+    expect(report.dominantMisconception).toBeNull();
+    expect(buildPedagogicalSummary(report).status).toBe('blind_spot');
+    expect(buildMaarifDifferentiation(report).support.students).toEqual([1]);
+    expect(buildMaarifObservationNote(report, { classLabel: '6-A', objectiveCode: 'M.6.1.6' })).toContain('%50');
+  });
 });

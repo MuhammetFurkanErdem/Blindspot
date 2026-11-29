@@ -1,6 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type { DB } from './db.js';
 import * as repo from './repo.js';
+import type { OptionLabel } from '../shared/types.js';
 import { analyze, selectRetest } from '../shared/analysis.js';
 import { validateResponseBatch, validateTicketInput } from './validation.js';
 import { buildDemoResponses } from './seed/demoClass.js';
@@ -82,6 +83,83 @@ export function createApp({
     if (!o) throw new HttpError(404, 'Kazanım bulunamadı.');
     const items = repo.getItems(db, o.id, 'diagnostic');
     res.json({ studentCount: 30, responses: buildDemoResponses(items) });
+  });
+
+  const VALID_OPTION_LABELS = new Set<OptionLabel>(['A', 'B', 'C', 'D']);
+
+  api.put('/objectives/:objectiveId/answer-key', (req, res) => {
+    const objectiveId = req.params.objectiveId;
+    if (!repo.getObjective(db, objectiveId)) throw new HttpError(404, 'Kazanım bulunamadı.');
+
+    const rawUpdates = req.body?.updates;
+    if (!Array.isArray(rawUpdates) || rawUpdates.length === 0) {
+      throw new HttpError(400, 'Güncellenecek en az bir soru (updates) gönderilmelidir.');
+    }
+
+    const parsed: repo.AnswerKeyUpdate[] = [];
+    const errors: { field: string; message: string }[] = [];
+    rawUpdates.forEach((entry: unknown, idx: number) => {
+      const row = (entry ?? {}) as Record<string, unknown>;
+      const rawId = row.itemId ?? row.item_id;
+      const itemId =
+        typeof rawId === 'string'
+          ? rawId.trim()
+          : typeof rawId === 'number' && Number.isFinite(rawId)
+            ? String(rawId)
+            : '';
+      const rawLabel = row.correctOptionLabel ?? row.correct_option_label;
+      const label = typeof rawLabel === 'string' ? rawLabel.trim() : '';
+
+      if (!itemId) {
+        errors.push({ field: `updates[${idx}].itemId`, message: 'Soru kimliği (itemId) zorunludur.' });
+      }
+      if (!VALID_OPTION_LABELS.has(label as OptionLabel)) {
+        errors.push({
+          field: `updates[${idx}].correctOptionLabel`,
+          message: 'Doğru şık A, B, C veya D olmalıdır.',
+        });
+      }
+      if (itemId && VALID_OPTION_LABELS.has(label as OptionLabel)) {
+        parsed.push({ itemId, correctOptionLabel: label as OptionLabel });
+      }
+    });
+
+    if (errors.length) throw new HttpError(400, 'Cevap anahtarı güncelleme girdisi geçersiz.', errors);
+
+    try {
+      const result = repo.updateAnswerKeys(db, objectiveId, parsed);
+      res.json({ ok: true, objectiveId, updatedCount: result.updatedCount, items: result.items });
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'ITEM_NOT_FOUND') {
+        throw new HttpError(404, err instanceof Error ? err.message : 'Soru bulunamadı.');
+      }
+      if (code === 'OPTION_NOT_FOUND') {
+        throw new HttpError(400, err instanceof Error ? err.message : 'Geçersiz şık.');
+      }
+      throw err;
+    }
+  });
+
+  api.patch('/items/:itemId/answer-key', (req, res) => {
+    const itemId = req.params.itemId;
+    const objectiveId = repo.getItemObjectiveId(db, itemId);
+    if (!objectiveId) throw new HttpError(404, 'Soru bulunamadı.');
+
+    const rawLabel = req.body?.correctOptionLabel ?? req.body?.correct_option_label;
+    const label = typeof rawLabel === 'string' ? rawLabel.trim() : '';
+    if (!VALID_OPTION_LABELS.has(label as OptionLabel)) {
+      throw new HttpError(400, 'Doğru şık A, B, C veya D olmalıdır.');
+    }
+
+    const result = repo.updateAnswerKeys(db, objectiveId, [{ itemId, correctOptionLabel: label as OptionLabel }]);
+    res.json({
+      ok: true,
+      objectiveId,
+      itemId,
+      correctOptionLabel: label as OptionLabel,
+      item: result.items.find((i) => i.id === itemId) ?? null,
+    });
   });
 
   // ——— Biletler ———
