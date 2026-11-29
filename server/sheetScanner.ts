@@ -164,14 +164,12 @@ export function normalizeScanPayload(
 function buildScanPrompt(itemCount: number, studentCount: number): string {
   return [
     `Sen "Kör Nokta" optik cevap formu ve kısa quiz kâğıdı okuyucususun. Görüntüdeki öğrenci işaretlemelerini çok dikkatli oku ve YALNIZCA geçerli JSON döndür.`,
-    `Form düzeni ve kesin okuma kuralları:`,
-    `- Sol blok: "YOKLAMA NO (01–60)" — üst satır "Onlar" (0–5), alt satır "Birler" (0–9) baloncukları; veya kâğıdın üst kısmında el yazısıyla yazılmış Yoklama No (1–${studentCount}).`,
-    `- Sağ blok: S1..S${itemCount} soruları iki dikey blok hâlindedir: S1–S3 sol blokta, S4–S6 sağ bloktadır; satırları ve sol/sağ blokları kesinlikle birbirine karıştırma.`,
-    `- Her soru satırında solda ŞIK (A, B, C, D), ortada dikey çizgi |, sağda ise GÜVEN (1, 2, 3) olmak üzere 2 ayrı grup vardır.`,
-    `- GÜVEN grubundaki 3 daireyi (1 en solda, 2 ortada, 3 en sağda) tek tek koyuluk açısından kıyasla ve YALNIZCA içi en koyu doldurulmuş olan tek rakamı seç. Boş/hafif basılı rakamları işaretli sanma.`,
+    `Form düzeni:`,
+    `- Sol blok: "YOKLAMA NO (01–60)" — üst satır "Onlar" (0–6), alt satır "Birler" (0–9) baloncukları; veya kâğıdın üst kısmında el yazısıyla yazılmış Yoklama No (1–${studentCount}).`,
+    `- Sağ blok: S1..S${itemCount} soruları (3+ soruda S1–S3 sol sütun, S4–S6 sağ sütun). Her soruda ŞIK baloncukları (A, B, C, D) ve GÜVEN baloncukları (1, 2, 3) bulunur.`,
     `- Öğrenci baloncuğu tamamen karalamış, kurşun kalemle taramış, tik (✓), çarpı (✗) veya yuvarlak içine almış olabilir; hepsini işaret say.`,
     `- Eğer görüntüde optik form / cevap kâğıdı yoksa (boş masa, bulanık el hareketi, ilgisiz görüntü) "sheetDetected": false döndür.`,
-    `- İki şık veya iki güven düzeyi aynı anda işaretliyse, silikse ya da kararsızsan ilgili soruda "uncertain": true yap ve "warnings" dizisine kısa Türkçe not ekle (ör. "S2 güven puanı belirsiz").`,
+    `- İki şık aynı anda işaretliyse, silikse veya kararsızsan ilgili soruda "uncertain": true yap ve "warnings" dizisine kısa Türkçe not ekle (ör. "S2'de iki şık işaretli görünüyor").`,
     `- Kesinlikle öğrenci adı/kişisel veri yazma; yalnızca yoklama numarası ve şık/güven kodlarını çıkar.`,
     `JSON şeması (tam olarak ${itemCount} soru):`,
     `{"sheetDetected":true,"studentNo":14,"studentNoUncertain":false,"answers":[{"question":1,"option":"A","confidence":3,"uncertain":false}],"warnings":[]}`,
@@ -219,7 +217,7 @@ export const scanSheetWithAi: ScanSheetFn = async (input, opts = {}) => {
       try {
         const generationConfig: Record<string, unknown> = {
           responseMimeType: 'application/json',
-          temperature: 0,
+          temperature: 0.1,
           ...(model.includes('lite') ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
         };
 
@@ -289,7 +287,7 @@ export const scanSheetWithAi: ScanSheetFn = async (input, opts = {}) => {
         body: JSON.stringify({
           model,
           response_format: { type: 'json_object' },
-          temperature: 0,
+          temperature: 0.1,
           messages: [
             {
               role: 'user',

@@ -103,16 +103,14 @@ function findSquareBlobs(
   y0: number,
   x1: number,
   y1: number,
-  thresh: number,
-  minAreaOverride?: number,
-  maxAreaOverride?: number
+  thresh: number
 ): Blob[] {
   const rw = Math.max(1, x1 - x0);
   const rh = Math.max(1, y1 - y0);
   const visited = new Uint8Array(rw * rh);
   const blobs: Blob[] = [];
-  const minArea = minAreaOverride ?? Math.max(25, Math.round(width * height * 0.00018));
-  const maxArea = maxAreaOverride ?? Math.round(width * height * 0.025);
+  const minArea = Math.max(25, Math.round((width * height) * 0.00018));
+  const maxArea = Math.round((width * height) * 0.025);
   const queue = new Int32Array(rw * rh);
 
   for (let ly = 0; ly < rh; ly++) {
@@ -179,127 +177,7 @@ function findSquareBlobs(
   return blobs;
 }
 
-const EXPECTED_FIDUCIAL_ASPECT =
-  (FIDUCIALS.tr.x - FIDUCIALS.tl.x) / (FIDUCIALS.bl.y - FIDUCIALS.tl.y); // 688 / 120 ≈ 5.733
-
-function isPlausibleOmrQuad(tl: Blob, tr: Blob, bl: Blob, br: Blob): boolean {
-  if (!(tl.cx < tr.cx && bl.cx < br.cx && tl.cy < bl.cy && tr.cy < br.cy)) return false;
-  const topW = Math.hypot(tr.cx - tl.cx, tr.cy - tl.cy);
-  const botW = Math.hypot(br.cx - bl.cx, br.cy - bl.cy);
-  const leftH = Math.hypot(bl.cx - tl.cx, bl.cy - tl.cy);
-  const rightH = Math.hypot(br.cx - tr.cx, br.cy - tr.cy);
-  if (Math.min(topW, botW) < 40 || Math.min(leftH, rightH) < 12) return false;
-
-  const wRatio = Math.min(topW, botW) / Math.max(topW, botW);
-  const hRatio = Math.min(leftH, rightH) / Math.max(leftH, rightH);
-  if (wRatio < 0.72 || hRatio < 0.65) return false;
-
-  const avgW = (topW + botW) / 2;
-  const avgH = (leftH + rightH) / 2;
-  const aspect = avgW / avgH;
-  if (aspect < 3.0 || aspect > 8.8) return false;
-
-  const areas = [tl.area, tr.area, bl.area, br.area];
-  const areaRatio = Math.max(...areas) / Math.max(1, Math.min(...areas));
-  if (areaRatio > 3.5) return false;
-
-  return true;
-}
-
-/** Tam A4 sayfası içinde (ör. alt çeyrekte) 4 köşe hizalama karesinden oluşan OMR dikdörtgenini arar. */
-function findOmrQuadAnywhere(
-  gray: Uint8Array,
-  width: number,
-  height: number,
-  thresh: number
-): Record<'tl' | 'tr' | 'bl' | 'br', Point> | null {
-  const minArea = Math.max(16, Math.round(width * height * 0.000035));
-  const maxArea = Math.round(width * height * 0.015);
-  const all = findSquareBlobs(gray, width, height, 0, 0, width, height, thresh, minArea, maxArea);
-  if (all.length < 4) return null;
-
-  // En kare ve en dolu en fazla 48 adayı değerlendir (O(n^2) hızlı eşleme)
-  const candidates = all
-    .sort((a, b) => {
-      const sa = Math.abs(1 - a.w / a.h) + (1 - a.fillRatio);
-      const sb = Math.abs(1 - b.w / b.h) + (1 - b.fillRatio);
-      return sa - sb;
-    })
-    .slice(0, 48);
-
-  const minSpanW = width * 0.25;
-  let best: { score: number; corners: Record<'tl' | 'tr' | 'bl' | 'br', Point> } | null = null;
-
-  for (let i = 0; i < candidates.length; i++) {
-    const tl = candidates[i];
-    for (let j = 0; j < candidates.length; j++) {
-      if (i === j) continue;
-      const tr = candidates[j];
-      const dxTop = tr.cx - tl.cx;
-      if (dxTop < minSpanW) continue;
-      const dyTop = tr.cy - tl.cy;
-      const topW = Math.hypot(dxTop, dyTop);
-      if (Math.abs(dyTop) > topW * 0.28) continue;
-      if (Math.max(tl.area, tr.area) / Math.max(1, Math.min(tl.area, tr.area)) > 2.6) continue;
-
-      // Beklenen alt köşe konumları (üst kenara dik, topW / EXPECTED_FIDUCIAL_ASPECT uzaklıkta)
-      const expH = topW / EXPECTED_FIDUCIAL_ASPECT;
-      const nx = -dyTop / topW;
-      const ny = dxTop / topW;
-      const expBlX = tl.cx + nx * expH;
-      const expBlY = tl.cy + ny * expH;
-      const expBrX = tr.cx + nx * expH;
-      const expBrY = tr.cy + ny * expH;
-      const tol = Math.max(18, expH * 0.42);
-
-      let bl: Blob | null = null;
-      let blDist = tol;
-      let br: Blob | null = null;
-      let brDist = tol;
-
-      for (let k = 0; k < candidates.length; k++) {
-        if (k === i || k === j) continue;
-        const c = candidates[k];
-        const dBl = Math.hypot(c.cx - expBlX, c.cy - expBlY);
-        if (dBl < blDist) {
-          blDist = dBl;
-          bl = c;
-        }
-        const dBr = Math.hypot(c.cx - expBrX, c.cy - expBrY);
-        if (dBr < brDist) {
-          brDist = dBr;
-          br = c;
-        }
-      }
-
-      if (!bl || !br || bl === br) continue;
-      if (!isPlausibleOmrQuad(tl, tr, bl, br)) continue;
-
-      const avgH = (Math.hypot(bl.cx - tl.cx, bl.cy - tl.cy) + Math.hypot(br.cx - tr.cx, br.cy - tr.cy)) / 2;
-      const aspectErr = Math.abs(topW / avgH - EXPECTED_FIDUCIAL_ASPECT) / EXPECTED_FIDUCIAL_ASPECT;
-      const geomErr = (blDist + brDist) / Math.max(1, expH);
-      const squareErr =
-        [tl, tr, bl, br].reduce((s, b) => s + Math.abs(1 - b.w / b.h) * 0.3 + (1 - b.fillRatio) * 0.4, 0) / 4;
-      const score = aspectErr * 2.0 + geomErr * 0.8 + squareErr;
-
-      if (!best || score < best.score) {
-        best = {
-          score,
-          corners: {
-            tl: { x: tl.cx, y: tl.cy },
-            tr: { x: tr.cx, y: tr.cy },
-            bl: { x: bl.cx, y: bl.cy },
-            br: { x: br.cx, y: br.cy },
-          },
-        };
-      }
-    }
-  }
-
-  return best ? best.corners : null;
-}
-
-/** 4 köşe dolu siyah kare hizalama işaretlerini (hem kırpılmış formda hem tam A4 sayfada) bulur. */
+/** 4 çeyrekte en dış köşeye yakın dolu siyah kare hizalama işaretlerini bulur. */
 export function detectFiducials(
   gray: Uint8Array,
   width: number,
@@ -331,22 +209,20 @@ export function detectFiducials(
   const bl = pick(findSquareBlobs(gray, width, height, 0, halfH, halfW, height, thresh), 0, height);
   const br = pick(findSquareBlobs(gray, width, height, halfW, halfH, width, height, thresh), width, height);
 
-  if (tl && tr && bl && br && isPlausibleOmrQuad(tl, tr, bl, br)) {
-    return {
-      found: true,
-      corners: {
-        tl: { x: tl.cx, y: tl.cy },
-        tr: { x: tr.cx, y: tr.cy },
-        bl: { x: bl.cx, y: bl.cy },
-        br: { x: br.cx, y: br.cy },
-      },
-    };
-  }
-
-  // Tam A4 fotoğrafında 4 hizalama karesi sayfanın alt kısmında toplanabilir; genel dörtgen araması yap
-  const anywhere = findOmrQuadAnywhere(gray, width, height, thresh);
-  if (anywhere) {
-    return { found: true, corners: anywhere };
+  if (tl && tr && bl && br) {
+    // Geometrik tutarlılık kontrolü: üst < alt, sol < sağ
+    const valid = tl.cx < tr.cx && bl.cx < br.cx && tl.cy < bl.cy && tr.cy < br.cy;
+    if (valid) {
+      return {
+        found: true,
+        corners: {
+          tl: { x: tl.cx, y: tl.cy },
+          tr: { x: tr.cx, y: tr.cy },
+          bl: { x: bl.cx, y: bl.cy },
+          br: { x: br.cx, y: br.cy },
+        },
+      };
+    }
   }
 
   // Fallback: görüntü doğrudan optik bloğa kırpılmış varsayılır
@@ -360,51 +236,6 @@ export function detectFiducials(
       bl: { x: FIDUCIALS.bl.x * sx, y: FIDUCIALS.bl.y * sy },
       br: { x: FIDUCIALS.br.x * sx, y: FIDUCIALS.br.y * sy },
     },
-  };
-}
-
-export interface OmrCropBounds {
-  found: boolean;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  corners: Record<'tl' | 'tr' | 'bl' | 'br', Point>;
-}
-
-/**
- * 4 köşe hizalama karesi tespit edilebiliyorsa OMR dikdörtgeninin (başlık + kenar paylı)
- * kırpma sınırlarını döndürür; tespit edilemezse tam görseli işaret eder.
- */
-export function detectOmrCropBounds(img: RgbaImage): OmrCropBounds {
-  const gray = toGrayscale(img);
-  const thresh = otsuThreshold(gray);
-  const { found, corners } = detectFiducials(gray, img.width, img.height, thresh);
-  if (!found) {
-    return { found: false, x: 0, y: 0, width: img.width, height: img.height, corners };
-  }
-
-  const xs = [corners.tl.x, corners.tr.x, corners.bl.x, corners.br.x];
-  const ys = [corners.tl.y, corners.tr.y, corners.bl.y, corners.br.y];
-  const avgW = (Math.hypot(corners.tr.x - corners.tl.x, corners.tr.y - corners.tl.y) + Math.hypot(corners.br.x - corners.bl.x, corners.br.y - corners.bl.y)) / 2;
-  const avgH = (Math.hypot(corners.bl.x - corners.tl.x, corners.bl.y - corners.tl.y) + Math.hypot(corners.br.x - corners.tr.x, corners.br.y - corners.tr.y)) / 2;
-
-  const padX = Math.round(avgW * 0.045);
-  const padTop = Math.round(avgH * 0.34);
-  const padBottom = Math.round(avgH * 0.22);
-
-  const x0 = Math.max(0, Math.floor(Math.min(...xs) - padX));
-  const y0 = Math.max(0, Math.floor(Math.min(...ys) - padTop));
-  const x1 = Math.min(img.width, Math.ceil(Math.max(...xs) + padX));
-  const y1 = Math.min(img.height, Math.ceil(Math.max(...ys) + padBottom));
-
-  return {
-    found: true,
-    x: x0,
-    y: y0,
-    width: Math.max(1, x1 - x0),
-    height: Math.max(1, y1 - y0),
-    corners,
   };
 }
 
@@ -455,7 +286,7 @@ export function applyHomography(H: Homography, p: Point): Point {
   };
 }
 
-/** Bir baloncuğun iç çemberindeki karartma oranını (0..1) yerel kağıt parlaklığına göre ölçer. */
+/** Bir baloncuğun iç çemberindeki karartma oranını (0..1) ölçer. */
 function measureBubbleFill(
   gray: Uint8Array,
   width: number,
@@ -467,50 +298,32 @@ function measureBubbleFill(
   inkBlack: number
 ): BubbleSample {
   const center = applyHomography(H, bubble);
-  const edgeX = applyHomography(H, { x: bubble.x + radius, y: bubble.y });
-  const edgeY = applyHomography(H, { x: bubble.x, y: bubble.y + radius });
-  const rPx = Math.max(2, (Math.hypot(edgeX.x - center.x, edgeX.y - center.y) + Math.hypot(edgeY.x - center.x, edgeY.y - center.y)) / 2);
-
+  const edge = applyHomography(H, { x: bubble.x + radius, y: bubble.y });
+  const rPx = Math.max(2, Math.hypot(edge.x - center.x, edge.y - center.y));
   // Basılı dış çember çizgisini hariç tutmak için yalnızca iç %64 yarıçap taranır
   const innerR = rPx * 0.64;
   const innerR2 = innerR * innerR;
-  // Gölge/aydınlatma farklarını gidermek için baloncuğun hemen dışındaki halkadan yerel kağıt beyazı örneklenir
-  const ringMinR2 = (rPx * 1.18) * (rPx * 1.18);
-  const ringMaxR = rPx * 1.52;
-  const ringMaxR2 = ringMaxR * ringMaxR;
-
-  const minX = Math.max(0, Math.floor(center.x - ringMaxR));
-  const maxX = Math.min(width - 1, Math.ceil(center.x + ringMaxR));
-  const minY = Math.max(0, Math.floor(center.y - ringMaxR));
-  const maxY = Math.min(height - 1, Math.ceil(center.y + ringMaxR));
+  const minX = Math.max(0, Math.floor(center.x - innerR));
+  const maxX = Math.min(width - 1, Math.ceil(center.x + innerR));
+  const minY = Math.max(0, Math.floor(center.y - innerR));
+  const maxY = Math.min(height - 1, Math.ceil(center.y + innerR));
 
   let sum = 0;
   let count = 0;
-  const ringVals: number[] = [];
   for (let y = minY; y <= maxY; y++) {
     const dy = y - center.y;
     for (let x = minX; x <= maxX; x++) {
       const dx = x - center.x;
-      const d2 = dx * dx + dy * dy;
-      if (d2 <= innerR2) {
+      if (dx * dx + dy * dy <= innerR2) {
         sum += gray[y * width + x];
         count++;
-      } else if (d2 >= ringMinR2 && d2 <= ringMaxR2) {
-        ringVals.push(gray[y * width + x]);
       }
     }
   }
 
-  let localWhite = paperWhite;
-  if (ringVals.length >= 8) {
-    ringVals.sort((a, b) => a - b);
-    const p85 = ringVals[Math.min(ringVals.length - 1, Math.floor(ringVals.length * 0.85))];
-    localWhite = Math.max(inkBlack + 35, Math.min(255, p85));
-  }
-
-  const avg = count ? sum / count : localWhite;
-  const span = Math.max(30, localWhite - inkBlack);
-  const fill = Math.max(0, Math.min(1, (localWhite - avg) / span));
+  const avg = count ? sum / count : paperWhite;
+  const span = Math.max(30, paperWhite - inkBlack);
+  const fill = Math.max(0, Math.min(1, (paperWhite - avg) / span));
   return { id: bubble.id, label: bubble.label, x: center.x, y: center.y, fill: Math.round(fill * 1000) / 1000, marked: false };
 }
 
@@ -528,20 +341,7 @@ function pickMarked<T>(
     }
   });
 
-  if (markedIdxs.length === 0) {
-    // Hafif kurşun kalemle işaretlenmiş ama grubundaki diğer boş baloncuklardan açıkça koyu olan tek işareti yakala
-    if (samples.length >= 2) {
-      const order = samples.map((s, i) => ({ i, fill: s.fill })).sort((a, b) => b.fill - a.fill);
-      const top = order[0];
-      const second = order[1];
-      const lightest = order[order.length - 1];
-      if (top.fill >= 0.25 && top.fill - second.fill >= 0.16 && top.fill - lightest.fill >= 0.18) {
-        samples[top.i].marked = true;
-        return { value: values[top.i], status: 'ok' };
-      }
-    }
-    return { value: null, status: 'empty' };
-  }
+  if (markedIdxs.length === 0) return { value: null, status: 'empty' };
   if (markedIdxs.length === 1) return { value: values[markedIdxs[0]], status: 'ok' };
 
   // Birden fazla işaret varsa en koyuyu öner ama belirsiz (ambiguous) olarak işaretle

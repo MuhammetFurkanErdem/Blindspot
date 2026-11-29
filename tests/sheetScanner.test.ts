@@ -96,11 +96,6 @@ describe('scanSheetWithAi — Gemini Vision + OpenAI yedek', () => {
     expect(parsed.contents[0].parts[0]).toEqual({
       inlineData: { mimeType: 'image/jpeg', data: '/9j/4AAQ' },
     });
-    expect(parsed.generationConfig.temperature).toBe(0);
-    const promptText = String(parsed.contents[0].parts[1].text);
-    expect(promptText).toContain('GÜVEN (1, 2, 3)');
-    expect(promptText).toContain('S1–S3 sol blokta, S4–S6 sağ bloktadır');
-    expect(promptText).toContain('en koyu doldurulmuş');
   });
 
   it('ilk Gemini modeli 503 verirse sıradaki yedek modele geçer', async () => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { api } from '../api.js';
 import { BtnSpinner, IosSegmentedControl, IosSwitch } from './IosControls.js';
-import { decodeOmrImage, detectOmrCropBounds, type OmrResult, type RgbaImage } from '../../../shared/omrEngine.js';
+import { decodeOmrImage, type OmrResult, type RgbaImage } from '../../../shared/omrEngine.js';
 import { formatCell } from '../../../shared/entryParser.js';
 import type { ScanSheetResult } from '../../../server/sheetScanner.js';
 
@@ -36,9 +36,8 @@ interface ScanEntry {
   warnings: string[];
 }
 
-const MAX_DIM = 1600;
-const AI_MAX_DIM = 1600;
-const AI_JPEG_QUALITY = 0.9;
+const MAX_DIM = 1280;
+const AI_MAX_DIM = 1024;
 const THUMB_W = 64;
 const THUMB_H = 48;
 const MAX_CONCURRENT_AI = 2;
@@ -48,7 +47,7 @@ function captureSource(
   srcW: number,
   srcH: number
 ): { rgba: RgbaImage; jpegBase64: string } {
-  // 1. Optik önizleme, hizalama karesi tespiti ve yerel OMR için yüksek çözünürlüklü RGBA (maks. 1600px)
+  // 1. Optik önizleme / yerel OMR için RGBA
   const scale = Math.min(1, MAX_DIM / Math.max(srcW, srcH));
   const width = Math.max(1, Math.round(srcW * scale));
   const height = Math.max(1, Math.round(srcH * scale));
@@ -58,37 +57,22 @@ function captureSource(
   const ctx = canvas.getContext('2d')!;
   ctx.drawImage(source, 0, 0, width, height);
   const imgData = ctx.getImageData(0, 0, width, height);
-  const rgba: RgbaImage = { width, height, data: imgData.data };
 
-  // 2. Gemini Vision için yüksek kaliteli JPEG (maks. 1600px, kalite 0.90).
-  // 4 köşe hizalama karesi tespit edilirse tüm A4 yerine yalnızca OMR dikdörtgeni orijinal çözünürlükten kırpılır.
-  const crop = detectOmrCropBounds(rgba);
+  // 2. Gemini Vision için hafif JPEG (<=1024px, ~100-160 KB — telefonda çok hızlı)
   let jpegCanvas = canvas;
-  if (crop.found) {
-    const invScale = 1 / scale;
-    const sx = Math.max(0, Math.floor(crop.x * invScale));
-    const sy = Math.max(0, Math.floor(crop.y * invScale));
-    const sw = Math.max(1, Math.min(srcW - sx, Math.ceil(crop.width * invScale)));
-    const sh = Math.max(1, Math.min(srcH - sy, Math.ceil(crop.height * invScale)));
-    const outScale = Math.min(1, AI_MAX_DIM / Math.max(sw, sh));
-    jpegCanvas = document.createElement('canvas');
-    jpegCanvas.width = Math.max(1, Math.round(sw * outScale));
-    jpegCanvas.height = Math.max(1, Math.round(sh * outScale));
-    jpegCanvas.getContext('2d')!.drawImage(source, sx, sy, sw, sh, 0, 0, jpegCanvas.width, jpegCanvas.height);
-  } else if (Math.max(width, height) > AI_MAX_DIM) {
+  if (Math.max(width, height) > AI_MAX_DIM) {
     const aiScale = AI_MAX_DIM / Math.max(width, height);
     jpegCanvas = document.createElement('canvas');
     jpegCanvas.width = Math.max(1, Math.round(width * aiScale));
     jpegCanvas.height = Math.max(1, Math.round(height * aiScale));
     jpegCanvas.getContext('2d')!.drawImage(canvas, 0, 0, jpegCanvas.width, jpegCanvas.height);
   }
-
-  const dataUrl = jpegCanvas.toDataURL('image/jpeg', AI_JPEG_QUALITY);
+  const dataUrl = jpegCanvas.toDataURL('image/jpeg', 0.82);
   const comma = dataUrl.indexOf(',');
   const jpegBase64 = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
 
   return {
-    rgba,
+    rgba: { width, height, data: imgData.data },
     jpegBase64,
   };
 }
@@ -495,7 +479,7 @@ export function OmrScannerModal({ itemCount, studentCount, onApply, onClose }: P
         return;
       }
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } },
+        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       });
       streamRef.current = stream;
