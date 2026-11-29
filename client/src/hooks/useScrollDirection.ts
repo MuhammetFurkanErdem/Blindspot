@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const TOP_ALWAYS_EXPANDED_PX = 24;
-const HYSTERESIS_PX = 14;
+const TOP_ALWAYS_EXPANDED_PX = 28;
+const MIN_HIDE_SCROLL_PX = 52;
+const HYSTERESIS_PX = 12;
 
 /**
  * Mobil alt tab bar için kaydırma yönüne duyarlı kompakt mod kancası.
@@ -50,7 +51,7 @@ export function useScrollCompact(enabled: boolean, resetKey: string) {
       }
 
       const delta = y - anchorYRef.current;
-      if (delta >= HYSTERESIS_PX) {
+      if (delta >= HYSTERESIS_PX && y > MIN_HIDE_SCROLL_PX) {
         anchorYRef.current = y;
         setCompact(true);
       } else if (delta <= -HYSTERESIS_PX) {

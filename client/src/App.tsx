@@ -227,14 +227,19 @@ export function App() {
   const showSteps = route.page !== 'home' && route.page !== 'new-objective';
   const activeStepIdx = showSteps ? Math.max(0, STEPS.findIndex((s) => s.page === route.page)) : 0;
   const { compact: tabCompact, expand: expandTabBar } = useScrollCompact(
-    showSteps,
+    true,
     route.page === 'home' || route.page === 'new-objective' ? route.page : `${route.ticketId}-${route.page}`
   );
 
   return (
     <div className="min-h-dvh bg-[#F6F7F9] text-slate-900 transition-colors duration-200 dark:bg-[#0B0F17] dark:text-slate-100">
-      {/* Yapışkan, liquid-glass 3 kolonlu üst çubuk — <main> ile birebir aynı kapsayıcı */}
-      <header className="no-print sticky top-0 z-30 border-b border-slate-900/8 bg-white/90 backdrop-blur-xl backdrop-saturate-150 transition-colors md:bg-white/80 dark:border-white/10 dark:bg-[#0B0F17]/90 md:dark:bg-[#0B0F17]/80">
+      {/* Yapışkan, liquid-glass 3 kolonlu üst çubuk — mobilde aşağı kaydırırken gizlenir, masaüstünde sabit kalır */}
+      <header
+        onFocusCapture={expandTabBar}
+        className={`mobile-header-autohide no-print sticky top-0 z-30 border-b border-slate-900/8 bg-white/90 backdrop-blur-xl backdrop-saturate-150 md:bg-white/80 dark:border-white/10 dark:bg-[#0B0F17]/90 md:dark:bg-[#0B0F17]/80 ${
+          tabCompact ? 'max-md:-translate-y-full' : 'translate-y-0'
+        }`}
+      >
         <div className="mx-auto grid w-full max-w-5xl grid-cols-[auto_1fr_auto] items-center gap-3 px-4 py-3 md:px-6 lg:grid-cols-[1fr_auto_1fr]">
           {/* Sol: Logo + Marka (tüm sayfalarda eşit, logo boyuna orantılı, slogansız) */}
           <button

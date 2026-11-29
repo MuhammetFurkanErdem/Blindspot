@@ -39,6 +39,12 @@
   transition: max-width 560ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+.mobile-header-autohide {
+  transition: translate 420ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 420ms cubic-bezier(0.32, 0.72, 0, 1),
+    background-color 200ms ease;
+}
+
 /* Ortak liquid glass yüzey: masaüstü sekme şeridi, mobil alt bar ve tema tuşu */
 .liquid-glass-bar,
 .liquid-glass-surface {
@@ -100,6 +106,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .mobile-header-autohide,
   .liquid-glass-shell,
   .liquid-glass-bar,
   .liquid-glass-surface,
@@ -115,6 +122,7 @@
   .ios-switch-knob {
     transition: none !important;
     transform: none !important;
+    translate: none !important;
   }
 }
 
