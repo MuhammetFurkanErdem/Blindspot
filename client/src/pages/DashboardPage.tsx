@@ -1,5 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type TicketAnalytics } from '../api.js';
+import {
+  buildMaarifDifferentiation,
+  buildMaarifObservationNote,
+  buildPedagogicalSummary,
+  type MaarifGroupKey,
+} from '../../../shared/analysis.js';
 import type { MatrixCellState, ResponseState } from '../../../shared/types.js';
 import type { SuggestKind, SuggestResult } from '../../../server/ai.js';
 import { BtnSpinner, ChevronRight, IosSegmentedControl } from '../components/IosControls.js';
@@ -48,16 +54,60 @@ const CELL_STYLE: Record<MatrixCellState, { cls: string; short: string; label: s
 
 const pct = (x: number) => `%${Math.round(x * 100)}`;
 
+const DIFF_MAX_VISIBLE = 8;
+
+const MAARIF_GROUP_STYLE: Record<
+  MaarifGroupKey,
+  {
+    card: string;
+    title: string;
+    countBadge: string;
+    chip: string;
+    moreBtn: string;
+  }
+> = {
+  support: {
+    card: 'border-rose-200/80 bg-rose-50/55 dark:border-rose-500/30 dark:bg-rose-950/25',
+    title: 'text-rose-900 dark:text-rose-200',
+    countBadge: 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-200',
+    chip: 'bg-rose-100/90 text-rose-900 dark:bg-rose-950/70 dark:text-rose-200',
+    moreBtn: 'border-rose-200 text-rose-800 hover:bg-rose-100/80 dark:border-rose-500/30 dark:text-rose-200 dark:hover:bg-rose-950/60',
+  },
+  reinforcement: {
+    card: 'border-amber-200/80 bg-amber-50/55 dark:border-amber-500/30 dark:bg-amber-950/20',
+    title: 'text-amber-900 dark:text-amber-200',
+    countBadge: 'bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200',
+    chip: 'bg-amber-100/90 text-amber-950 dark:bg-amber-950/60 dark:text-amber-200',
+    moreBtn: 'border-amber-200 text-amber-900 hover:bg-amber-100/80 dark:border-amber-500/30 dark:text-amber-200 dark:hover:bg-amber-950/50',
+  },
+  enrichment: {
+    card: 'border-emerald-200/80 bg-emerald-50/55 dark:border-emerald-500/30 dark:bg-emerald-950/20',
+    title: 'text-emerald-900 dark:text-emerald-200',
+    countBadge: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-200',
+    chip: 'bg-emerald-100/90 text-emerald-950 dark:bg-emerald-950/60 dark:text-emerald-200',
+    moreBtn: 'border-emerald-200 text-emerald-900 hover:bg-emerald-100/80 dark:border-emerald-500/30 dark:text-emerald-200 dark:hover:bg-emerald-950/50',
+  },
+};
+
 export function DashboardPage({ ticketId, navigate }: Props) {
   const [data, setData] = useState<TicketAnalytics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterKey>('ALL');
   const [mapMode, setMapMode] = useState<MapMode>('misconception');
   const [expandedMis, setExpandedMis] = useState<string | null>(null);
+  const [expandedDiffGroups, setExpandedDiffGroups] = useState<Partial<Record<MaarifGroupKey, boolean>>>({});
+  const [copiedNote, setCopiedNote] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
 
   const [aiLoading, setAiLoading] = useState<SuggestKind | null>(null);
   const [aiResult, setAiResult] = useState<SuggestResult | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -65,6 +115,8 @@ export function DashboardPage({ ticketId, navigate }: Props) {
     setAiResult(null);
     setAiError(null);
     setFilter('ALL');
+    setExpandedDiffGroups({});
+    setCopiedNote(false);
     api
       .getAnalytics(ticketId)
       .then((d) => {
@@ -87,6 +139,45 @@ export function DashboardPage({ ticketId, navigate }: Props) {
   }, [data, filter]);
 
   const filteredSet = useMemo(() => new Set(filteredStudents), [filteredStudents]);
+  const pedagogicalSummary = useMemo(() => (data ? buildPedagogicalSummary(data) : null), [data]);
+  const maarifDifferentiation = useMemo(() => (data ? buildMaarifDifferentiation(data) : null), [data]);
+  const maarifObservationNote = useMemo(
+    () =>
+      data
+        ? buildMaarifObservationNote(data, {
+            classLabel: data.ticket.classLabel,
+            objectiveCode: data.objective.code,
+            objectiveTitle: data.objective.title,
+            subject: data.objective.subject,
+            grade: data.objective.grade,
+          })
+        : '',
+    [data]
+  );
+
+  async function copyObservationNote() {
+    if (!maarifObservationNote) return;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(maarifObservationNote);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = maarifObservationNote;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedNote(true);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedNote(false), 2000);
+    } catch {
+      setCopiedNote(false);
+    }
+  }
 
   async function requestAiDraft(misconceptionId: string, kind: SuggestKind) {
     setAiLoading(kind);
@@ -227,27 +318,35 @@ export function DashboardPage({ ticketId, navigate }: Props) {
             </div>
           </div>
 
-          {/* 5 dakikalık somut etkinlik */}
-          <div className="mt-5 rounded-xl border border-black/5 bg-slate-50/80 p-4 dark:border-white/10 dark:bg-slate-900/70">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                5 Dakikalık Müdahale Kartı: {dom.interventionTitle}
-              </h3>
-              <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold text-white dark:bg-white dark:text-slate-950">
-                {dom.interventionMinutes} dk
-              </span>
+          {/* Deterministik Sınıf Analiz Özeti & Pedagojik Yorum */}
+          {pedagogicalSummary && (
+            <div className="mt-5 rounded-2xl border border-black/5 bg-slate-50/85 p-4 sm:p-5 dark:border-white/10 dark:bg-slate-900/70">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Sınıf Analiz Özeti &amp; Pedagojik Yorum
+                </h3>
+                <span className="rounded-full border border-black/8 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:border-white/10 dark:bg-slate-800 dark:text-slate-300">
+                  Deterministik Teşhis
+                </span>
+              </div>
+              <div className="mt-3.5 space-y-3">
+                {pedagogicalSummary.items.map((item) => {
+                  const accent =
+                    item.key === 'overview'
+                      ? 'border-l-slate-400 dark:border-l-slate-500'
+                      : item.key === 'misconception'
+                        ? 'border-l-rose-500 dark:border-l-rose-400'
+                        : 'border-l-emerald-500 dark:border-l-emerald-400';
+                  return (
+                    <div key={item.key} className={`border-l-2 pl-3.5 ${accent}`}>
+                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">{item.title}</div>
+                      <p className="mt-0.5 text-sm leading-relaxed text-slate-700 dark:text-slate-300">{item.body}</p>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
-            <ol className="mt-3 space-y-2 text-sm leading-relaxed text-slate-700 dark:text-slate-300">
-              {dom.interventionSteps.map((step, i) => (
-                <li key={i} className="flex gap-2.5">
-                  <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
-                    {i + 1}
-                  </span>
-                  <span>{step}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
+          )}
 
           {/* Acil müdahale yoklama numaraları */}
           {data.urgentGroup.length > 0 && (
@@ -266,11 +365,11 @@ export function DashboardPage({ ticketId, navigate }: Props) {
             </div>
           )}
 
-          {/* Opsiyonel taslak üretici */}
+          {/* İsteğe bağlı 5 dk etkinlik ve ek soru taslağı */}
           <div className="mt-5 border-t border-black/5 pt-4 dark:border-white/10">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               <span className="text-xs text-slate-500 dark:text-slate-400">
-                Opsiyonel Yardımcı — öğretmenin onayına sunulacak taslak üretir:
+                Ertesi dersin ilk 5 dakikası için öğretmen onaylı taslak:
               </span>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -278,10 +377,12 @@ export function DashboardPage({ ticketId, navigate }: Props) {
                   disabled={aiLoading !== null}
                   data-loading={aiLoading === 'activity' ? 'true' : undefined}
                   onClick={() => requestAiDraft(dom.id, 'activity')}
-                  className="btn-glass btn-sm"
+                  className="btn-tinted btn-sm"
                 >
                   {aiLoading === 'activity' && <BtnSpinner />}
-                  <span className="btn-label">Alternatif 5 dk Etkinlik Taslağı</span>
+                  <span className="btn-label">
+                    {aiResult?.kind === 'activity' ? 'Alternatif Etkinlik Üret' : '5 dk Etkinlik Önerisi Oluştur'}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -353,14 +454,84 @@ export function DashboardPage({ ticketId, navigate }: Props) {
           </div>
         </section>
       ) : (
-        <section className="rounded-2xl border border-emerald-300 bg-emerald-50/60 p-6 dark:border-emerald-500/40 dark:bg-emerald-950/30">
-          <h2 className="text-lg font-bold text-emerald-950 dark:text-emerald-100">
-            Bu quizde tespit edilen kavram yanılgısı yok.
-          </h2>
-          <p className="mt-1 text-sm text-emerald-800 dark:text-emerald-200/80">
-            Sınıf hedef kazanımı kavramış görünüyor. 2 gün sonrası için genel pekiştirme amaçlı 3 soruluk transfer tekrar
-            kâğıdını yazdırabilirsiniz.
-          </p>
+        <section className="ios-card border-emerald-300/80 bg-emerald-50/50 dark:border-emerald-500/35 dark:bg-emerald-950/25">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold text-emerald-950 dark:text-emerald-100">
+              Bu quizde tespit edilen kavram yanılgısı yok.
+            </h2>
+            <span className="rounded-full border border-emerald-200 bg-white/90 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/60 dark:text-emerald-200">
+              Sınıf Analiz Özeti
+            </span>
+          </div>
+          {pedagogicalSummary && (
+            <div className="mt-4 space-y-3">
+              {pedagogicalSummary.items.map((item) => (
+                <div key={item.key} className="border-l-2 border-l-emerald-500/70 pl-3.5 dark:border-l-emerald-400/70">
+                  <div className="text-xs font-semibold text-emerald-950 dark:text-emerald-100">{item.title}</div>
+                  <p className="mt-0.5 text-sm leading-relaxed text-emerald-900/90 dark:text-emerald-200/85">
+                    {item.body}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Kompakt Maarif Farklılaştırma Şeridi */}
+      {maarifDifferentiation && (
+        <section aria-label="Maarif Farklılaştırma" className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          {maarifDifferentiation.groups.map((group) => {
+            const style = MAARIF_GROUP_STYLE[group.key];
+            const isExpanded = Boolean(expandedDiffGroups[group.key]);
+            const hasMore = group.students.length > DIFF_MAX_VISIBLE;
+            const visibleStudents = isExpanded ? group.students : group.students.slice(0, DIFF_MAX_VISIBLE);
+            const hiddenCount = group.students.length - DIFF_MAX_VISIBLE;
+
+            return (
+              <div key={group.key} className={`ios-card flex flex-col justify-between gap-2.5 ${style.card}`}>
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className={`text-sm font-bold ${style.title}`}>{group.title}</h3>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${style.countBadge}`}>
+                      {group.count} öğrenci
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-snug text-slate-700 dark:text-slate-300">
+                    {group.actionNote}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  {group.students.length === 0 ? (
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">Bu grupta öğrenci yok.</span>
+                  ) : (
+                    <>
+                      {visibleStudents.map((no) => (
+                        <span
+                          key={no}
+                          className={`rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold ${style.chip}`}
+                        >
+                          #{no}
+                        </span>
+                      ))}
+                      {hasMore && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedDiffGroups((prev) => ({ ...prev, [group.key]: !prev[group.key] }))
+                          }
+                          className={`rounded-md border px-1.5 py-0.5 text-[11px] font-semibold transition-colors ${style.moreBtn}`}
+                        >
+                          {isExpanded ? 'Daha az' : `+${hiddenCount} daha`}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </section>
       )}
 
@@ -590,6 +761,32 @@ export function DashboardPage({ ticketId, navigate }: Props) {
           </table>
         </div>
       </section>
+
+      {/* Maarif Süreç & Zümre Gözlem Notu */}
+      {maarifObservationNote && (
+        <section className="ios-card">
+          <div className="flex flex-wrap items-start justify-between gap-2.5">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                Maarif Süreç &amp; Zümre Gözlem Notu
+              </h2>
+              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                KVKK güvenli · Kişisel veri içermez
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={copyObservationNote}
+              className="btn-glass btn-sm shrink-0"
+            >
+              {copiedNote ? 'Kopyalandı ✓' : 'Metni Kopyala'}
+            </button>
+          </div>
+          <p className="mt-3 rounded-xl border border-black/5 bg-slate-50/85 p-3.5 text-sm leading-relaxed text-slate-700 dark:border-white/10 dark:bg-slate-900/70 dark:text-slate-200">
+            {maarifObservationNote}
+          </p>
+        </section>
+      )}
     </div>
   );
 }

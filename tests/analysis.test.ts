@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   analyze,
+  buildMaarifDifferentiation,
+  buildMaarifObservationNote,
+  buildPedagogicalSummary,
   classify,
   misconceptionCell,
   scoreResponses,
@@ -342,5 +345,207 @@ describe('Gerçek içerik + demo sınıfı', () => {
     const sel = selectRetest(a.misconceptions, TRANSFER_ITEMS);
     expect(sel.itemIds).toHaveLength(3);
     expect(TRANSFER_ITEMS.find((i) => i.id === sel.itemIds[0])!.targetMisconceptionId).toBe('M1');
+  });
+});
+
+describe('buildPedagogicalSummary — deterministik pedagojik yorum motoru', () => {
+  it('yüksek kör nokta ve baskın yanılgı durumunda 3 maddelik odaklanmış Türkçe özet üretir', () => {
+    // I1: A doğru ; I2: B doğru, A→MA
+    const report = analyze({
+      items: ITEMS,
+      misconceptions: MS,
+      responses: [
+        r(28, 'I1', 'A', 2), // kırılgan doğru
+        r(28, 'I2', 'A', 3), // MA kör nokta
+        r(43, 'I1', 'A', 3), // doğru + emin
+        r(43, 'I2', 'A', 3), // MA kör nokta
+      ],
+    });
+    const out = buildPedagogicalSummary(report);
+    expect(out.status).toBe('blind_spot');
+    expect(out.items).toHaveLength(3);
+    expect(out.items.map((x) => x.key)).toEqual(['overview', 'misconception', 'strategy']);
+    expect(out.items[0].body).toContain('%50');
+    expect(out.items[0].body).toContain('kırılgan bilgi');
+    expect(out.items[0].body).toContain('%100');
+    expect(out.items[1].body).toContain('Yanılgı MA');
+    expect(out.items[1].body).toContain('karşı-örnek');
+    expect(out.items[2].body).toContain('#28 ve #43');
+  });
+
+  it('sıfır kör nokta / yalnızca bilgi eksikliği durumunda pozitif ve yönlendirici yorum üretir', () => {
+    const report = analyze({
+      items: ITEMS,
+      misconceptions: MS,
+      responses: [
+        r(5, 'I1', 'A', 3),
+        r(5, 'I2', 'A', 1), // MA yanlış ama emin değil (bilgi eksikliği)
+        r(9, 'I1', 'B', 1), // MA yanlış ama emin değil
+        r(9, 'I2', 'B', 2), // kırılgan doğru
+      ],
+    });
+    const out = buildPedagogicalSummary(report);
+    expect(out.status).toBe('knowledge_gap');
+    expect(out.items).toHaveLength(3);
+    expect(out.items[0].body).toContain('kör nokta (emin yanlış) oluşmamış');
+    expect(out.items[1].body).toContain('bilgi eksikliği');
+    expect(out.items[2].body).toContain('kavram hatırlatması');
+  });
+
+  it('%100 doğru + emin durumunda müdahale gerekmediğini ve sonraki adımı belirtir', () => {
+    const report = analyze({
+      items: ITEMS,
+      misconceptions: MS,
+      responses: [
+        r(1, 'I1', 'A', 3),
+        r(1, 'I2', 'B', 3),
+        r(2, 'I1', 'A', 3),
+        r(2, 'I2', 'B', 3),
+      ],
+    });
+    const out = buildPedagogicalSummary(report);
+    expect(out.status).toBe('mastered');
+    expect(out.items).toHaveLength(3);
+    expect(out.items[0].body).toContain('%100');
+    expect(out.items[1].body).toContain('aktif bir kavram yanılgısı ortaya çıkmadı');
+    expect(out.items[2].body).toMatch(/müdahalesine gerek yok/i);
+    expect(out.items[2].body).toContain('transfer tekrar');
+  });
+
+  it('%100 doğru ama kırılgan bilgi varsa gerekçe paylaşımı önerir', () => {
+    const report = analyze({
+      items: ITEMS,
+      misconceptions: MS,
+      responses: [
+        r(3, 'I1', 'A', 1), // kırılgan doğru
+        r(3, 'I2', 'B', 3),
+      ],
+    });
+    const out = buildPedagogicalSummary(report);
+    expect(out.status).toBe('fragile_mastery');
+    expect(out.items[0].body).toContain('kırılgan bilgi');
+    expect(out.items[2].body).toContain('#3');
+  });
+});
+
+describe('buildMaarifDifferentiation — Türkiye Yüzyılı Maarif Modeli farklılaştırma', () => {
+  it('her öğrenciyi yanıt profiline göre tam olarak 1 gruba deterministik atar', () => {
+    // I1: A doğru ; I2: B doğru
+    const report = analyze({
+      items: ITEMS,
+      misconceptions: MS,
+      responses: [
+        // #1: 1 KN + 1 D+ → Destekleme (en az 1 KN)
+        r(1, 'I1', 'B', 3),
+        r(1, 'I2', 'B', 3),
+        // #2: 2 YE, 0 KN → Destekleme (yanlış > doğru)
+        r(2, 'I1', 'B', 1),
+        r(2, 'I2', 'A', 2),
+        // #3: 1 D+ + 1 YE (0 KN, yanlış <= doğru) → Pekiştirme
+        r(3, 'I1', 'A', 3),
+        r(3, 'I2', 'A', 1),
+        // #4: 1 DE + 1 D+ (0 yanlış, kırılgan doğru var) → Pekiştirme
+        r(4, 'I1', 'A', 2),
+        r(4, 'I2', 'B', 3),
+        // #5: 2 D+ → Zenginleştirme
+        r(5, 'I1', 'A', 3),
+        r(5, 'I2', 'B', 3),
+        // #6: 1 D+ (kısmi ama tümü D+) → Zenginleştirme
+        r(6, 'I1', 'A', 3),
+      ],
+    });
+
+    const diff = buildMaarifDifferentiation(report);
+    expect(diff.support.students).toEqual([1, 2]);
+    expect(diff.reinforcement.students).toEqual([3, 4]);
+    expect(diff.enrichment.students).toEqual([5, 6]);
+    expect(diff.totalStudents).toBe(6);
+
+    // Ayrık ve kapsayıcı bölümleme kontrolü (her öğrenci tam 1 grupta)
+    const combined = [...diff.support.students, ...diff.reinforcement.students, ...diff.enrichment.students];
+    expect(new Set(combined).size).toBe(combined.length);
+    expect([...combined].sort((a, b) => a - b)).toEqual(report.students.map((s) => s.studentNo));
+  });
+
+  it('demo sınıfındaki 30 öğrenciyi çakışmasız ve eksiksiz olarak 3 gruba ayırır', () => {
+    const report = analyze({
+      items: DIAGNOSTIC_ITEMS,
+      misconceptions: MISCONCEPTIONS,
+      responses: buildDemoResponses(),
+    });
+    const diff = buildMaarifDifferentiation(report);
+    const all = diff.groups.flatMap((g) => g.students);
+    expect(diff.totalStudents).toBe(30);
+    expect(all).toHaveLength(30);
+    expect(new Set(all).size).toBe(30);
+    expect([...all].sort((a, b) => a - b)).toEqual(report.students.map((s) => s.studentNo));
+  });
+});
+
+describe('buildMaarifObservationNote — KVKK güvenli Maarif Süreç Gözlem Notu', () => {
+  it('baskın yanılgılı ve alan becerili sınıfta tek paragraflık gözlem notu üretir', () => {
+    const taggedMis: Misconception[] = [
+      { ...mis('MA'), title: 'Payda büyüdükçe kesir büyür', skillTag: 'Matematiksel Temsil' },
+      mis('MB'),
+      mis('MC'),
+    ];
+    const report = analyze({
+      items: ITEMS,
+      misconceptions: taggedMis,
+      responses: [
+        r(1, 'I1', 'B', 3), // MA KN
+        r(1, 'I2', 'B', 3), // D+
+        r(2, 'I1', 'A', 2), // DE
+        r(2, 'I2', 'B', 3), // D+
+        r(3, 'I1', 'A', 3), // D+
+        r(3, 'I2', 'B', 3), // D+
+      ],
+    });
+
+    const note = buildMaarifObservationNote(report, {
+      classLabel: '6-A',
+      objectiveCode: 'M.6.1.6',
+      objectiveTitle: 'Kesirleri karşılaştırma ve sıralama',
+    });
+
+    expect(note).not.toContain('\n');
+    expect(note).toContain('6-A');
+    expect(note).toContain('M.6.1.6');
+    expect(note).toContain('3 öğrencinin');
+    expect(note).toContain('%83');
+    expect(note).toContain('%17');
+    expect(note).toContain('Payda büyüdükçe kesir büyür');
+    expect(note).toContain('Matematiksel Temsil');
+    expect(note).toContain('1 öğrenci destekleme, 1 öğrenci pekiştirme ve 1 öğrenci zenginleştirme');
+    expect(note).toContain('2 gün sonra transfer tekrar');
+  });
+
+  it('%100 başarılı ve kör noktasız sınıfta öğrenme çıktısına ulaşıldığını belirtir', () => {
+    const report = analyze({
+      items: ITEMS,
+      misconceptions: MS,
+      responses: [
+        r(1, 'I1', 'A', 3),
+        r(1, 'I2', 'B', 3),
+        r(2, 'I1', 'A', 3),
+        r(2, 'I2', 'B', 3),
+      ],
+    });
+
+    const note = buildMaarifObservationNote(report, {
+      classLabel: '6-B',
+      objectiveCode: 'M.6.1.6',
+      objectiveTitle: 'Kesirleri karşılaştırma',
+    });
+
+    expect(note).not.toContain('\n');
+    expect(note).toContain('6-B');
+    expect(note).toContain('M.6.1.6');
+    expect(note).toContain('%100');
+    expect(note).toContain('%0');
+    expect(note).toContain('öğrenme çıktısına ulaşmıştır');
+    expect(note).toContain('0 öğrenci destekleme, 0 öğrenci pekiştirme ve 2 öğrenci zenginleştirme');
+    expect(note).toContain('zenginleştirme');
+    expect(note).toContain('bir sonraki öğrenme çıktısına');
   });
 });

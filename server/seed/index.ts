@@ -12,10 +12,18 @@ export interface SeedOptions {
   withDemoTicket?: boolean;
 }
 
-/** İçeriği yükler. Kazanım zaten varsa tekrar eklemez (idempotent); RAG bilgi tabanı boşsa otomatik indeksler. */
+/** İçeriği yükler. Kazanım zaten varsa tekrar eklemez (idempotent); eksik alan becerilerini ve RAG bilgi tabanını otomatik tamamlar. */
 export function seed(db: DB, { withDemoTicket = true }: SeedOptions = {}): { seeded: boolean; knowledgeChunks: number } {
   const knowledge = seedKnowledgeBaseSync(db);
-  if (repo.getObjective(db, OBJECTIVE.id)) return { seeded: false, knowledgeChunks: knowledge.chunks };
+  if (repo.getObjective(db, OBJECTIVE.id)) {
+    const patchSkill = db.prepare(
+      "UPDATE misconceptions SET skill_tag = ? WHERE id = ? AND objective_id = ? AND (skill_tag IS NULL OR TRIM(skill_tag) = '')"
+    );
+    for (const m of MISCONCEPTIONS) {
+      if (m.skillTag) patchSkill.run(m.skillTag, m.id, OBJECTIVE.id);
+    }
+    return { seeded: false, knowledgeChunks: knowledge.chunks };
+  }
   tx(db, () => {
     repo.insertObjective(db, OBJECTIVE);
     for (const m of MISCONCEPTIONS) repo.insertMisconception(db, m);

@@ -107,4 +107,14 @@ describe('Seed içeriği doğrulama', () => {
     });
     expect(m1Sure.length).toBeGreaterThanOrEqual(8);
   });
+
+  it('eski veritabanında skill_tag boş kalmış seed yanılgılarını otomatik tamamlar', () => {
+    db.prepare('UPDATE misconceptions SET skill_tag = NULL WHERE objective_id = ?').run(OBJECTIVE.id);
+    expect(repo.getMisconceptions(db, OBJECTIVE.id).every((m) => m.skillTag === null)).toBe(true);
+
+    expect(seed(db).seeded).toBe(false);
+    const patched = repo.getMisconceptions(db, OBJECTIVE.id);
+    expect(patched.find((m) => m.id === 'M1')?.skillTag).toBe('Matematiksel Muhakeme');
+    expect(patched.every((m) => Boolean(m.skillTag))).toBe(true);
+  });
 });
